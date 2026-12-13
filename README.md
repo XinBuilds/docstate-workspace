@@ -66,7 +66,7 @@ It does not rewrite prose, shorten the current step, choose the next action, or 
 
 ## Context drafts
 
-`dsw context --suggest` is read-only. It scans README headings, directories, and check artifacts, then prints candidate stages with sources and open questions.
+`dsw context --suggest` is read-only. It scans README headings, directories, script names, and check commands, then prints candidate stages with sources and open questions. Script names are candidates, not facts.
 
 `dsw context --write` writes a skeleton with TODO fields and candidate paths. It refuses to overwrite an existing `CONTEXT.md` unless `--force`. `--dry-run` prints the skeleton without writing.
 
@@ -110,6 +110,6 @@ The tools are siblings: they do not import each other. Use `docstate` when you n
 
 ## Status
 
-v0.4.0. Python 3.11+, standard library only. MIT.
+v0.4.1. Python 3.11+, standard library only. MIT.
 
 The method is inspired by Interpretable Context Methodology and `icm-architect`; this package is an independent implementation, not a copy.

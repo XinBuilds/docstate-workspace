@@ -14,7 +14,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .contract import find_control
+from .contract import find_control, parse_check
 
 STAGE_KEYWORDS = {
     "research": ("研究", "调研", "探索", "research", "discovery"),
@@ -37,6 +37,41 @@ STAGE_LABELS = {
 }
 
 SKIP_DIRS = {".git", "node_modules", "archive", "dist", "build", "__pycache__", ".venv"}
+
+SCRIPT_VERBS = {
+    "fetch": ("collect", "采集 / Fetch"),
+    "refresh": ("collect", "刷新 / Refresh"),
+    "collect": ("collect", "采集 / Collect"),
+    "pull": ("collect", "拉取 / Pull"),
+    "backfill": ("collect", "回填 / Backfill"),
+    "generate": ("build", "生成 / Generate"),
+    "build": ("build", "构建 / Build"),
+    "render": ("build", "渲染 / Render"),
+    "export": ("build", "导出 / Export"),
+    "import": ("operate", "导入 / Import"),
+    "sync": ("operate", "同步 / Sync"),
+    "notify": ("operate", "通知 / Notify"),
+    "check": ("validate", "检查 / Check"),
+    "verify": ("validate", "校验 / Verify"),
+    "test": ("validate", "测试 / Test"),
+    "selftest": ("validate", "自检 / Selftest"),
+    "deploy": ("release", "部署 / Deploy"),
+    "install": ("release", "安装 / Install"),
+    "publish": ("release", "发布 / Publish"),
+}
+
+SCRIPT_SUFFIXES = (".py", ".mjs", ".js", ".sh", ".ts")
+
+STAGE_ORDER = {
+    "research": 0,
+    "design": 1,
+    "collect": 2,
+    "build": 3,
+    "validate": 4,
+    "release": 5,
+    "operate": 6,
+    "review": 7,
+}
 
 
 @dataclass
@@ -88,11 +123,13 @@ def _check_candidates(root: Path, text: str) -> list[str]:
     found: list[str] = []
     checks_dir = root / "checks"
     if checks_dir.is_dir():
-        found.extend(
-            str(path.relative_to(root))
-            for path in sorted(checks_dir.glob("*.md"))
-            if path.name != "walktest.md"
-        )
+        for path in sorted(checks_dir.glob("*.md")):
+            if path.name == "walktest.md":
+                continue
+            found.append(str(path.relative_to(root)))
+            parsed = parse_check(path)
+            if parsed and parsed.command:
+                found.append(parsed.command)
     tests_dir = root / "tests"
     if tests_dir.is_dir():
         found.append("tests/")
@@ -117,6 +154,58 @@ def _check_candidates(root: Path, text: str) -> list[str]:
         if item not in out:
             out.append(item)
     return out[:10]
+
+
+def _script_paths(root: Path, text: str) -> list[str]:
+    found: list[str] = []
+    for base in ("scripts", "tools", "bin", "deploy", "tests"):
+        directory = root / base
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.rglob("*")):
+            if path.is_file() and path.suffix in SCRIPT_SUFFIXES:
+                found.append(str(path.relative_to(root)))
+    for match in re.finditer(r"(?<![\w/])((?:[\w.-]+/)*[\w.-]+\.(?:py|mjs|js|sh|ts))", text):
+        found.append(match.group(1))
+    out: list[str] = []
+    for item in found:
+        if "node_modules/" in item or item.startswith("/"):
+            continue
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def _script_verb(path: str) -> str | None:
+    stem = Path(path).stem.lower()
+    tokens = [token for token in re.split(r"[-_.]", stem) if token]
+    for token in tokens:
+        if token in SCRIPT_VERBS:
+            return token
+    for verb in SCRIPT_VERBS:
+        if verb in stem:
+            return verb
+    return None
+
+
+def _script_stage(path: str, text: str, root: Path) -> Stage | None:
+    verb = _script_verb(path)
+    if verb is None:
+        return None
+    kind, label = SCRIPT_VERBS[verb]
+    sources = [path]
+    if path in text:
+        sources.append("README.md")
+    confidence = "high" if (root / path).exists() else "medium" if path in text else "low"
+    checks: list[str] = []
+    if kind == "validate":
+        if path.endswith(".py"):
+            checks.append(f"python3 {path}")
+        elif path.endswith((".mjs", ".js")):
+            checks.append(f"node {path}")
+        elif path.endswith(".sh"):
+            checks.append(f"sh {path}")
+    return Stage(kind=kind, name=label, checks=checks, sources=sources, confidence=confidence)
 
 
 def _readme_headings(text: str) -> list[tuple[str, str]]:
@@ -196,6 +285,23 @@ def suggest_context(root: Path) -> Suggestion:
                 if name not in stage.sources:
                     stage.sources.append(name + "/")
 
+    script_stages: dict[str, Stage] = {}
+    for path in _script_paths(root, text):
+        stage = _script_stage(path, text, root)
+        if stage is None:
+            continue
+        if any(existing.name == stage.name for existing in list(stages.values()) + list(script_stages.values())):
+            stage.name = f"{stage.name}（{Path(path).name}）"
+        script_stages[f"script:{path}"] = stage
+
+    if script_stages:
+        script_kinds = {stage.kind for stage in script_stages.values()}
+        for key in list(stages):
+            stage = stages[key]
+            if stage.kind in script_kinds and stage.kind not in {"design", "research"}:
+                del stages[key]
+        stages.update(script_stages)
+
     for stage in stages.values():
         if stage.inputs:
             stage.confidence = "high" if stage.sources and any("§" in source for source in stage.sources) else "medium"
@@ -230,7 +336,7 @@ def suggest_context(root: Path) -> Suggestion:
         root=str(root),
         control_page=control.name,
         current_step=current,
-        stages=list(stages.values()),
+        stages=sorted(stages.values(), key=lambda stage: (STAGE_ORDER.get(stage.kind, 99), stage.name)),
         checks=checks,
         open_questions=open_questions[:6],
         scanned=[control.name] + sorted(

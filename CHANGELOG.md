@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.1 — 2026-12-13
+
+- `context --suggest` derives stage candidates from script names (`refresh`, `export`, `import`, `install`, ...) and README commands.
+- Check commands from `checks/*.md` are included in the suggestion.
+- Stages are ordered as research → design → collect → build → validate → release → operate → review.
+- Tests: 22.
+
 ## v0.4.0 — 2026-12-13
 
 - `dsw context --suggest`: read-only evidence scan with candidate stages, inputs/outputs/checks, sources, and open questions.

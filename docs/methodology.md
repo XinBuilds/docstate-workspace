@@ -30,7 +30,7 @@ The method comes from a simple observation: a project's state usually lives in c
 
 ## Drafting CONTEXT
 
-`dsw context --suggest` is the evidence step: candidate stages, input/output/check hints, sources, and open questions. `dsw context --write` writes only a skeleton. The agent fills the prose; the CLI stays model-agnostic.
+`dsw context --suggest` is the evidence step: candidate stages, input/output/check hints, sources, and open questions. Script names and README commands are additional evidence: `refresh_model_coverage.py` proposes a refresh stage, `export_capabilities.py` an export stage. The tool marks confidence; inputs and outputs remain TODO. `dsw context --write` writes only a skeleton. The agent fills the prose; the CLI stays model-agnostic.
 
 ## Two checks
 

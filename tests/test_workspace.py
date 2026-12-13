@@ -313,6 +313,36 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertEqual(main(["context", tmp]), 2)
                 self.assertEqual(main(["context", tmp, "--suggest", "--write"]), 2)
 
+    def test_context_script_stage_candidates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n"
+                "刷新：`python3 scripts/refresh_data.py`\n\n导出：`python3 scripts/export_report.py`\n",
+                encoding="utf-8",
+            )
+            (root / "scripts").mkdir()
+            (root / "scripts/refresh_data.py").write_text("# refresh\n", encoding="utf-8")
+            (root / "scripts/export_report.py").write_text("# export\n", encoding="utf-8")
+            (root / "checks").mkdir()
+            (root / "checks/latest.md").write_text(
+                "---\ntitle: check\n---\npass\n2026-12-13T00:00:00Z · python3 scripts/refresh_data.py --check\n\n## Failures\n\n- none\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            names = [stage["name"] for stage in payload["stages"]]
+            self.assertIn("刷新 / Refresh", names)
+            self.assertIn("导出 / Export", names)
+            self.assertTrue(any("refresh_data.py --check" in item for item in payload["checks"]))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["context", tmp, "--write"]), 0)
+            content = (root / "CONTEXT.md").read_text(encoding="utf-8")
+            self.assertIn("刷新 / Refresh", content)
+            self.assertIn("导出 / Export", content)
+
     def test_audit_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):
