@@ -9,6 +9,7 @@ boundary, input, output, or check that the project has not already shown.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import asdict, dataclass, field
@@ -58,9 +59,31 @@ SCRIPT_VERBS = {
     "deploy": ("release", "部署 / Deploy"),
     "install": ("release", "安装 / Install"),
     "publish": ("release", "发布 / Publish"),
+    "serve": ("operate", "服务 / Serve"),
+    "start": ("operate", "启动 / Start"),
+    "run": ("operate", "运行 / Run"),
+    "watch": ("review", "观察 / Watch"),
+    "observe": ("review", "观察 / Observe"),
+    "migrate": ("operate", "迁移 / Migrate"),
+    "seed": ("build", "种子 / Seed"),
+    "analyze": ("build", "分析 / Analyze"),
+    "report": ("build", "报告 / Report"),
+    "forecast": ("build", "预测 / Forecast"),
 }
 
 SCRIPT_SUFFIXES = (".py", ".mjs", ".js", ".sh", ".ts")
+
+HEADING_STOPWORDS = (
+    "方式", "日期", "结构", "清单", "说明", "记录", "事项", "条件", "客户",
+    "价值", "假设", "目录", "交付物", "文档", "链接", "参考", "附录", "版本",
+    "历史", "变更", "状态", "地图", "索引", "入口", "概览", "定义", "目标",
+    "问题", "风险", "边界", "限制", "依赖", "交付", "下一步", "当前",
+)
+
+HEADING_PREFIX = re.compile(
+    r"^(?:S\d+[.、:：]?\s*|\d+[.、:：)]\s*|步骤\s*\d+[.：:]?\s*|阶段\s*\d+[.：:]?\s*|Step\s*\d+[.:]?\s*)",
+    re.IGNORECASE,
+)
 
 STAGE_ORDER = {
     "research": 0,
@@ -107,11 +130,23 @@ class Suggestion:
         }
 
 
-def _kind_of(text: str) -> str | None:
-    lower = text.lower()
+def _normalize_heading(text: str) -> str:
+    text = re.sub(r"^[#*\s]+", "", text).strip()
+    text = re.sub(r"^[^\w\u4e00-\u9fff]+", "", text)
+    return HEADING_PREFIX.sub("", text).strip()
+
+
+def _stage_from_heading(text: str) -> tuple[str, str] | None:
+    normalized = _normalize_heading(text)
+    if not normalized or len(normalized) > 24:
+        return None
+    if any(word in normalized for word in HEADING_STOPWORDS):
+        return None
+    lower = normalized.lower()
     for kind, words in STAGE_KEYWORDS.items():
-        if any(word.lower() in lower for word in words):
-            return kind
+        for word in words:
+            if lower.startswith(word.lower()):
+                return kind, normalized
     return None
 
 
@@ -146,7 +181,7 @@ def _check_candidates(root: Path, text: str) -> list[str]:
     for line in text.splitlines():
         stripped = line.strip().strip("`")
         if re.match(r"^(python3?|node|npm|pytest|sh|dsw)\b", stripped, re.IGNORECASE) and re.search(
-            r"check|test|verify|selftest|acceptance", stripped, re.IGNORECASE
+            r"\b(check|test|verify|selftest|acceptance)\b", stripped, re.IGNORECASE
         ):
             found.append(stripped)
     out: list[str] = []
@@ -158,7 +193,7 @@ def _check_candidates(root: Path, text: str) -> list[str]:
 
 def _script_paths(root: Path, text: str) -> list[str]:
     found: list[str] = []
-    for base in ("scripts", "tools", "bin", "deploy", "tests"):
+    for base in ("scripts", "tools", "bin", "deploy", "tests", "src", "app", "lib"):
         directory = root / base
         if not directory.is_dir():
             continue
@@ -166,7 +201,10 @@ def _script_paths(root: Path, text: str) -> list[str]:
             if path.is_file() and path.suffix in SCRIPT_SUFFIXES:
                 found.append(str(path.relative_to(root)))
     for match in re.finditer(r"(?<![\w/])((?:[\w.-]+/)*[\w.-]+\.(?:py|mjs|js|sh|ts))", text):
-        found.append(match.group(1))
+        item = match.group(1)
+        if "/" not in item and not (root / item).exists():
+            continue
+        found.append(item)
     out: list[str] = []
     for item in found:
         if "node_modules/" in item or item.startswith("/"):
@@ -182,30 +220,87 @@ def _script_verb(path: str) -> str | None:
     for token in tokens:
         if token in SCRIPT_VERBS:
             return token
-    for verb in SCRIPT_VERBS:
-        if verb in stem:
-            return verb
     return None
 
 
-def _script_stage(path: str, text: str, root: Path) -> Stage | None:
+def _script_command(path: str) -> str:
+    if path.endswith(".py"):
+        return f"python3 {path}"
+    if path.endswith((".mjs", ".js")):
+        return f"node {path}"
+    if path.endswith(".sh"):
+        return f"sh {path}"
+    return ""
+
+
+def _add_script_stage(groups: dict[str, Stage], path: str, text: str, root: Path) -> None:
     verb = _script_verb(path)
     if verb is None:
-        return None
+        return
     kind, label = SCRIPT_VERBS[verb]
-    sources = [path]
-    if path in text:
-        sources.append("README.md")
-    confidence = "high" if (root / path).exists() else "medium" if path in text else "low"
-    checks: list[str] = []
     if kind == "validate":
-        if path.endswith(".py"):
-            checks.append(f"python3 {path}")
-        elif path.endswith((".mjs", ".js")):
-            checks.append(f"node {path}")
-        elif path.endswith(".sh"):
-            checks.append(f"sh {path}")
-    return Stage(kind=kind, name=label, checks=checks, sources=sources, confidence=confidence)
+        key, name = "validate", "验证 / Validate"
+    else:
+        key, name = f"{kind}:{verb}", label
+    stage = groups.get(key)
+    if stage is None:
+        stage = Stage(kind=kind, name=name, confidence="low")
+        groups[key] = stage
+    if path not in stage.sources:
+        stage.sources.append(path)
+    if path in text and "README.md" not in stage.sources:
+        stage.sources.append("README.md")
+    exists = (root / path).exists()
+    confidence = "high" if exists and path in text else "medium" if (exists or path in text) else "low"
+    rank = {"low": 0, "medium": 1, "high": 2}
+    if rank[confidence] > rank[stage.confidence]:
+        stage.confidence = confidence
+    if kind == "validate" and not re.search(r"(^test_|_test\.py$|\.test\.[cm]?js$|\.spec\.[cm]?js$)", path):
+        command = _script_command(path)
+        if command and command not in stage.checks:
+            stage.checks.append(command)
+
+
+def _package_scripts(root: Path) -> list[tuple[str, str]]:
+    path = root / "package.json"
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    scripts = data.get("scripts") if isinstance(data, dict) else None
+    if not isinstance(scripts, dict):
+        return []
+    return [
+        (name, command)
+        for name, command in scripts.items()
+        if isinstance(name, str) and isinstance(command, str)
+    ]
+
+
+def _add_package_stage(groups: dict[str, Stage], name: str, command: str) -> None:
+    verb = _script_verb(name)
+    if verb is None and re.search(r"\b(test|check|verify|selftest)\b", command, re.IGNORECASE):
+        verb = "test"
+    if verb is None:
+        return
+    kind, label = SCRIPT_VERBS[verb]
+    if kind == "validate":
+        key, stage_name = "validate", "验证 / Validate"
+    else:
+        key, stage_name = f"{kind}:{verb}", label
+    stage = groups.get(key)
+    if stage is None:
+        stage = Stage(kind=kind, name=stage_name, confidence="medium")
+        groups[key] = stage
+    source = f"package.json:scripts.{name}"
+    if source not in stage.sources:
+        stage.sources.append(source)
+    if kind == "validate":
+        check = f"npm run {name}"
+        if check not in stage.checks:
+            stage.checks.append(check)
 
 
 def _readme_headings(text: str) -> list[tuple[str, str]]:
@@ -252,12 +347,13 @@ def suggest_context(root: Path) -> Suggestion:
     stages: dict[str, Stage] = {}
 
     for _, heading in _readme_headings(text):
-        kind = _kind_of(heading)
-        if not kind:
+        parsed = _stage_from_heading(heading)
+        if parsed is None:
             continue
+        kind, name = parsed
         stage = stages.get(kind)
         if stage is None:
-            stage = Stage(kind=kind, name=heading, sources=[f"{control.name} §{heading}"])
+            stage = Stage(kind=kind, name=name, sources=[f"{control.name} §{heading}"])
             stages[kind] = stage
         elif f"{control.name} §{heading}" not in stage.sources:
             stage.sources.append(f"{control.name} §{heading}")
@@ -287,12 +383,16 @@ def suggest_context(root: Path) -> Suggestion:
 
     script_stages: dict[str, Stage] = {}
     for path in _script_paths(root, text):
-        stage = _script_stage(path, text, root)
-        if stage is None:
-            continue
-        if any(existing.name == stage.name for existing in list(stages.values()) + list(script_stages.values())):
-            stage.name = f"{stage.name}（{Path(path).name}）"
-        script_stages[f"script:{path}"] = stage
+        _add_script_stage(script_stages, path, text, root)
+    for name, command in _package_scripts(root):
+        _add_package_stage(script_stages, name, command)
+    validate = script_stages.get("validate")
+    if validate:
+        sources = " ".join(validate.sources)
+        if re.search(r"\.(test|spec)\.[cm]?js", sources) and "node --test" not in validate.checks:
+            validate.checks.append("node --test")
+        if re.search(r"(^|/)test_[^/]+\.py|_test\.py", sources) and "pytest" not in validate.checks:
+            validate.checks.append("pytest")
 
     if script_stages:
         script_kinds = {stage.kind for stage in script_stages.values()}
@@ -315,11 +415,27 @@ def suggest_context(root: Path) -> Suggestion:
     current = _current_step(text)
     open_questions: list[str] = []
     if current is None:
-        open_questions.append("控制页没有明确的「当前步骤」；先补一行步骤名或编号。")
+        table = re.search(r"\|\s*project_stage\s*\|\s*`?([^|`\n]+)`?\s*\|", text)
+        if table:
+            open_questions.append(
+                f"控制表有 project_stage={table.group(1).strip()}，但没有「当前步骤」；补一行步骤名/编号。"
+            )
+        else:
+            open_questions.append("控制页没有明确的「当前步骤」；先补一行步骤名或编号。")
     if not checks:
         open_questions.append("没有找到检查候选；这个阶段用什么命令或人工清单判定通过？")
     if stages and all(stage.confidence != "high" for stage in stages.values()):
-        open_questions.append("阶段是从目录推断的，README 没有明确的阶段标题；请确认阶段划分。")
+        has_script_evidence = any(
+            any(
+                source.startswith("package.json:") or source.endswith((".py", ".mjs", ".js", ".sh", ".ts"))
+                for source in stage.sources
+            )
+            for stage in stages.values()
+        )
+        if has_script_evidence:
+            open_questions.append("阶段部分来自脚本名/package.json，已标来源；请确认顺序与输入/输出。")
+        else:
+            open_questions.append("阶段是从目录推断的，README 没有明确的阶段标题；请确认阶段划分。")
     for stage in stages.values():
         if not stage.inputs:
             open_questions.append(f"阶段「{stage.name}」的输入还不明确；列出确切路径和「不要读」的文件。")
@@ -393,11 +509,14 @@ def render_skeleton(suggestion: Suggestion, lang: str | None = None) -> str:
     current = suggestion.current_step or "TODO"
     lines.append(f"当前阶段：{current}" if zh else f"Current stage: {current}")
     lines.append("")
-    if not suggestion.stages:
-        stages = [Stage(kind="build", name="主流程 / Main", confidence="low")]
-    else:
-        stages = suggestion.stages
-    for stage in stages:
+    main_stages = [stage for stage in suggestion.stages if stage.confidence in {"high", "medium"}]
+    low_stages = [stage for stage in suggestion.stages if stage.confidence == "low"]
+    if not main_stages and low_stages:
+        main_stages = low_stages
+        low_stages = []
+    if not main_stages:
+        main_stages = [Stage(kind="build", name="主流程 / Main", confidence="low")]
+    for stage in main_stages:
         lines.append(f"## {stage.name}")
         lines.append("")
         inputs = "、".join(f"`{item}`" for item in stage.inputs)
@@ -421,6 +540,16 @@ def render_skeleton(suggestion: Suggestion, lang: str | None = None) -> str:
             lines.append(f"- Output: TODO{output_hint}")
             lines.append(f"- Check: TODO{check_hint}")
             lines.append(f"- Sources: {sources}")
+        lines.append("")
+    if low_stages:
+        lines.append("## 待确认候选" if zh else "## Low-confidence candidates")
+        lines.append("")
+        for stage in low_stages:
+            sources = "、".join(stage.sources) or "TODO"
+            if zh:
+                lines.append(f"- {stage.name}（{stage.kind}）：{sources}")
+            else:
+                lines.append(f"- {stage.name} ({stage.kind}): {sources}")
         lines.append("")
     lines.append("## 待确认" if zh else "## Open questions")
     lines.append("")

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.2 — 2026-12-13
+
+- Heading normalization and stopwords for AI-generated docs: `运行方式`, `最近评审日期`, `交付物`, `下一步` and similar headings are not stages.
+- Script stages are grouped by verb; test/check scripts aggregate into one Validate stage.
+- Scan `src/`, `app/`, `lib/` in addition to `scripts/`, `tools/`, `bin/`, `deploy/`, `tests/`.
+- New verbs: `serve`, `start`, `run`, `watch`, `observe`, `forecast`, `analyze`, `report`, `migrate`, `seed`.
+- `package.json` scripts contribute stage candidates and `npm run <name>` checks.
+- Low-confidence stages stay out of the default skeleton and appear under "待确认候选".
+- A `project_stage` table row without a current-step heading produces a targeted open question.
+- Tests: 27.
+
 ## v0.4.1 — 2026-12-13
 
 - `context --suggest` derives stage candidates from script names (`refresh`, `export`, `import`, `install`, ...) and README commands.

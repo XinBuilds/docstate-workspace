@@ -343,6 +343,92 @@ class WorkspaceTest(unittest.TestCase):
             self.assertIn("刷新 / Refresh", content)
             self.assertIn("导出 / Export", content)
 
+    def test_context_ignores_non_stage_headings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 运行方式\n\n...\n\n## 最近评审日期\n\n2026-12-13\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            names = [stage["name"] for stage in payload["stages"]]
+            self.assertNotIn("运行方式", names)
+            self.assertNotIn("最近评审日期", names)
+
+    def test_context_aggregates_test_scripts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            (root / "tests").mkdir()
+            (root / "tests/a.test.mjs").write_text("// test\n", encoding="utf-8")
+            (root / "tests/b.test.mjs").write_text("// test\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            validate = [stage for stage in payload["stages"] if stage["kind"] == "validate"]
+            self.assertEqual(len(validate), 1)
+            self.assertIn("tests/a.test.mjs", validate[0]["sources"])
+            self.assertIn("tests/b.test.mjs", validate[0]["sources"])
+            self.assertIn("node --test", validate[0]["checks"])
+
+    def test_context_serve_script(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            (root / "src/handlers").mkdir(parents=True)
+            (root / "src/handlers/serve.mjs").write_text("// serve\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            names = [stage["name"] for stage in payload["stages"]]
+            self.assertIn("服务 / Serve", names)
+
+    def test_context_numbered_headings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 1. 研究\n\n## S2 验证\n\n## 阶段 3：发布\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            kinds = {stage["kind"] for stage in payload["stages"]}
+            self.assertEqual(kinds, {"research", "validate", "release"})
+
+    def test_context_package_scripts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            (root / "package.json").write_text(
+                json.dumps(
+                    {
+                        "scripts": {
+                            "collect": "node src/collect.mjs",
+                            "start": "node src/serve.mjs",
+                            "fast": "node --test 'tests/*.test.mjs'",
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            names = [stage["name"] for stage in payload["stages"]]
+            self.assertIn("采集 / Collect", names)
+            self.assertIn("启动 / Start", names)
+            self.assertIn("验证 / Validate", names)
+            validate = [stage for stage in payload["stages"] if stage["kind"] == "validate"][0]
+            self.assertIn("npm run fast", validate["checks"])
+
     def test_audit_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):
