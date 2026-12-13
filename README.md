@@ -46,15 +46,17 @@ checks/workspace.md  workspace check: verdict, timestamp, command
 1. A control page with a current step and one next action.
 2. A stage contract for stages that have run at least twice.
 3. Factory / product separation: stable rules and templates stay out of per-run outputs.
-4. A latest check artifact with timestamp, verdict, and command.
-5. A walk test: a memoryless agent answers the three questions in at most three reads.
+4. A workspace check and, when the project has a real workflow, a domain check; both carry timestamp, verdict, and command.
+5. A control page that links both without pretending the workspace check is domain evidence.
+6. A walk test: a memoryless agent answers the three questions in at most three reads, reporting workspace and domain separately.
 
 ## Mechanical fixes
 
-`dsw audit --fix` only does two things:
+`dsw audit --fix` only does these things:
 
-1. If no project-owned check artifact exists, create `checks/workspace.md` with the workspace verdict.
-2. Add a link to the latest check on the control page.
+1. If no workspace check exists, create `checks/workspace.md` with the workspace verdict.
+2. Add a workspace-check link on the control page.
+3. If a project-owned domain check exists but is not linked, add a domain-check link. It never invents a domain check.
 
 It does not rewrite prose, shorten the current step, choose the next action, or move history. Those stay with the owner.
 
@@ -72,7 +74,7 @@ It does not rewrite prose, shorten the current step, choose the next action, or 
 - [Methodology](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/methodology.md)
 - [Invariants](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/invariants.md)
 - [Walk test](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/walk-test.md)
-- [Contract v0.1](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-v0-1.md)
+- [Contract v0.2](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-v0-2.md)
 
 ## Examples
 
@@ -98,6 +100,6 @@ The tools are siblings: they do not import each other. Use `docstate` when you n
 
 ## Status
 
-v0.2.1. Python 3.11+, standard library only. MIT.
+v0.3.0. Python 3.11+, standard library only. MIT.
 
 The method is inspired by Interpretable Context Methodology and `icm-architect`; this package is an independent implementation, not a copy.

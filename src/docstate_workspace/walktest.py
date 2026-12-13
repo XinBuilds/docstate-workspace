@@ -14,12 +14,21 @@ def _answer(report: Report, question: str) -> tuple[str | None, list[str]]:
         return report.where, [gap.code for gap in gaps]
     if question == "next":
         return report.next_action, [gap.code for gap in gaps]
-    if report.last_check:
-        check = report.last_check
-        return f"{check.verdict} | {check.timestamp or '(no timestamp)'} | {check.command or '(no command)'}", [
-            gap.code for gap in gaps
-        ]
-    return None, [gap.code for gap in gaps]
+    if report.workspace_check is None and report.domain_check is None:
+        return None, [gap.code for gap in gaps]
+
+    def line(label: str, check) -> str:
+        if check is None:
+            return f"{label}: (none)"
+        return f"{label}: {check.verdict} | {check.timestamp or '(no timestamp)'} | {check.command or '(no command)'}"
+
+    answer = " | ".join(
+        (
+            line("workspace", report.workspace_check),
+            line("domain", report.domain_check),
+        )
+    )
+    return answer, [gap.code for gap in gaps]
 
 
 def walktest(root: Path) -> tuple[Report, Path, bool]:

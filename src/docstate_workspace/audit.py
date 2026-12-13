@@ -13,9 +13,14 @@ def print_report(report: Report) -> None:
     print(f"control: {report.control_page or '(none)'}")
     print(f"Q1 where: {report.where or '(missing)'}")
     print(f"Q2 next: {report.next_action or '(missing)'}")
-    if report.last_check:
-        check = report.last_check
-        print(f"Q3 last check: {check.verdict} | {check.timestamp or '(no timestamp)'} | {check.command or '(no command)'}")
+    if report.workspace_check or report.domain_check:
+        for label, check in (("workspace", report.workspace_check), ("domain", report.domain_check)):
+            if check:
+                print(
+                    f"Q3 {label}: {check.verdict} | {check.timestamp or '(no timestamp)'} | {check.command or '(no command)'}"
+                )
+            else:
+                print(f"Q3 {label}: (none)")
     else:
         print("Q3 last check: (missing)")
     if report.gaps:

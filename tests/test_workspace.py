@@ -163,8 +163,12 @@ class WorkspaceTest(unittest.TestCase):
             self.assertEqual(main(["audit", tmp, "--fix"]), 0)
             readme = (root / "README.md").read_text(encoding="utf-8")
             self.assertIn("content/briefs/B-1/check.md", readme)
-            self.assertFalse((root / "checks/workspace.md").exists())
-            self.assertTrue(audit(root).ok)
+            self.assertIn("checks/workspace.md", readme)
+            self.assertTrue((root / "checks/workspace.md").is_file())
+            report = audit(root)
+            self.assertTrue(report.ok)
+            self.assertIsNotNone(report.workspace_check)
+            self.assertIsNotNone(report.domain_check)
 
     def test_fix_dry_run_does_not_write(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -194,9 +198,14 @@ class WorkspaceTest(unittest.TestCase):
             buf = io.StringIO()
             with redirect_stdout(buf):
                 self.assertEqual(main(["audit", tmp, "--fix"]), 1)
-            self.assertFalse((root / "checks/workspace.md").exists())
-            self.assertEqual((root / "README.md").read_text(encoding="utf-8"), original)
-            self.assertIn("check link is broken", buf.getvalue())
+            readme = (root / "README.md").read_text(encoding="utf-8")
+            self.assertIn("checks/missing.md", readme)
+            self.assertIn("checks/workspace.md", readme)
+            self.assertTrue((root / "checks/workspace.md").is_file())
+            self.assertIn("domain check link is broken", buf.getvalue())
+            report = audit(root)
+            self.assertFalse(report.ok)
+            self.assertIsNotNone(report.workspace_check)
 
     def test_next_item_experiment_heading(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -212,6 +221,32 @@ class WorkspaceTest(unittest.TestCase):
             report = audit(root)
             self.assertTrue(report.ok, report.to_dict())
             self.assertIn("去现场验证", report.next_action or "")
+
+    def test_audit_reports_workspace_and_domain_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## Current step\n\n- Step: S0\n\n## Next action\n\n- Do it\n\n"
+                "[workspace](checks/workspace.md)\n\n[domain](content/check.md)\n",
+                encoding="utf-8",
+            )
+            (root / "checks").mkdir()
+            (root / "checks/workspace.md").write_text(
+                "---\ntitle: workspace\n---\npass\n2026-12-13T00:00:00Z · dsw check .\n\n## Failures\n\n- none\n",
+                encoding="utf-8",
+            )
+            (root / "content").mkdir()
+            (root / "content/check.md").write_text(
+                "---\ntitle: domain\n---\npass\n2026-12-13T00:00:00Z · python3 tests/selftest.py\n\n## Failures\n\n- none\n",
+                encoding="utf-8",
+            )
+            report = audit(root)
+            self.assertTrue(report.ok, report.to_dict())
+            self.assertEqual(report.workspace_check.kind, "workspace")
+            self.assertEqual(report.domain_check.kind, "domain")
+            codes = {gap.code for gap in report.gaps}
+            self.assertNotIn("NO_WORKSPACE_CHECK", codes)
+            self.assertNotIn("NO_DOMAIN_CHECK", codes)
 
     def test_dry_run_requires_fix(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

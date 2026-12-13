@@ -1,7 +1,14 @@
 """Workspace contract parsing and audit.
 
-The contract is deliberately small: a control page, a stage contract,
-a latest check artifact, and a three-question walk test.
+Two check artifacts are distinguished:
+
+- workspace check: ``checks/workspace.md``, written by ``dsw check``; it proves
+  the workspace is structurally readable.
+- domain check: any project-owned check (for example ``checks/latest.md`` or
+  ``content/briefs/<id>/check.md``); it proves the project's own work.
+
+A workspace check alone is not domain evidence. The audit reports both and
+warns when one is missing.
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ class CheckResult:
     timestamp: str
     command: str
     failures: list[str] = field(default_factory=list)
+    kind: str = ""
 
 
 @dataclass
@@ -40,12 +48,17 @@ class Report:
     control_page: str | None = None
     where: str | None = None
     next_action: str | None = None
-    last_check: CheckResult | None = None
+    workspace_check: CheckResult | None = None
+    domain_check: CheckResult | None = None
     gaps: list[Gap] = field(default_factory=list)
 
     @property
+    def last_check(self) -> CheckResult | None:
+        return self.workspace_check or self.domain_check
+
+    @property
     def ok(self) -> bool:
-        return not any(g.severity == "error" for g in self.gaps)
+        return not any(gap.severity == "error" for gap in self.gaps)
 
     def to_dict(self) -> dict:
         return {
@@ -55,8 +68,10 @@ class Report:
                 "where": self.where,
                 "next": self.next_action,
                 "last_check": asdict(self.last_check) if self.last_check else None,
+                "workspace_check": asdict(self.workspace_check) if self.workspace_check else None,
+                "domain_check": asdict(self.domain_check) if self.domain_check else None,
             },
-            "gaps": [asdict(g) for g in self.gaps],
+            "gaps": [asdict(gap) for gap in self.gaps],
             "ok": self.ok,
         }
 
@@ -119,18 +134,35 @@ def find_control(root: Path) -> Path | None:
     return None
 
 
-def find_check_link(text: str) -> str | None:
+def find_check_links(text: str) -> list[str]:
+    """Return unique check links in document order."""
+    out: list[str] = []
     for match in LINK.finditer(text):
         target = match.group(1).strip()
         normalized = target.replace("\\", "/")
         base = normalized.rsplit("/", 1)[-1].lower()
-        if not normalized.endswith(".md") or "checklist" in normalized.lower():
+        if not normalized.endswith(".md") or "checklist" in normalized.lower() or base == "walktest.md":
             continue
         if base == "check.md" or base.startswith("check-") or "/checks/" in normalized:
-            return target
+            if target not in out:
+                out.append(target)
     for match in re.finditer(r"(?<![\w/])((?:[\w.-]+/)*checks?/[\w.-]+\.md)", text):
-        return match.group(1)
-    return None
+        target = match.group(1)
+        if target not in out and not target.lower().endswith("walktest.md"):
+            out.append(target)
+    return out
+
+
+def find_check_link(text: str) -> str | None:
+    links = find_check_links(text)
+    return links[0] if links else None
+
+
+def classify_check(path: Path) -> str:
+    path = path.resolve()
+    if path.parent.name == "checks" and path.name == "workspace.md":
+        return "workspace"
+    return "domain"
 
 
 def parse_check(path: Path) -> CheckResult | None:
@@ -178,7 +210,7 @@ def audit(root: Path, *, include_check: bool = True) -> Report:
     text = control.read_text(encoding="utf-8")
 
     where = frontmatter_value(text, "current_step") or first_value(
-        section(text, "当前步骤", "当前阶段", "当前状态", "现在是什么状态", "Current step", "Current phase", "Current status", "Where am I")
+        section(text, "当前步骤", "当前阶段", "当前状态", "现在是什么状态", "Current step", "Current phase", "Current status")
     )
     if where:
         report.where = where
@@ -218,30 +250,62 @@ def audit(root: Path, *, include_check: bool = True) -> Report:
     if not include_check:
         return report
 
-    link = find_check_link(text)
-    if not link:
+    links = find_check_links(text)
+    if not links:
         report.gaps.append(
-            Gap("NO_CHECK_LINK", "Control page does not link to a check result (e.g. checks/latest.md).", question="last")
+            Gap("NO_CHECK_LINK", "Control page does not link to a check result (e.g. checks/workspace.md).", question="last")
         )
         return report
 
-    target = (control.parent / link).resolve()
-    if not target.is_file():
-        report.gaps.append(Gap("CHECK_MISSING", f"Linked check result does not exist: {link}", question="last"))
-        return report
+    for link in links:
+        target = (control.parent / link).resolve()
+        if not target.is_file():
+            report.gaps.append(Gap("CHECK_MISSING", f"Linked check result does not exist: {link}", question="last"))
+            continue
+        result = parse_check(target)
+        if not result or not VERDICT.match(result.verdict or ""):
+            report.gaps.append(
+                Gap("CHECK_VERDICT", f"Check result has no valid verdict (pass / fail: reason): {link}", question="last")
+            )
+            continue
+        result.kind = classify_check(target)
+        if result.verdict.lower().startswith("fail"):
+            report.gaps.append(Gap("CHECK_FAILED", f"Check failed: {link}: {result.verdict}", question="last"))
+        if not TIMESTAMP.search(result.timestamp or ""):
+            report.gaps.append(Gap("CHECK_TIMESTAMP", f"Check result has no timestamp: {link}", question="last"))
+        if not result.command:
+            report.gaps.append(Gap("CHECK_COMMAND", f"Check result has no command: {link}", question="last"))
+        if result.kind == "workspace":
+            if report.workspace_check is None:
+                report.workspace_check = result
+            else:
+                report.gaps.append(
+                    Gap("MULTIPLE_WORKSPACE_CHECKS", f"More than one workspace check link: {link}", severity="warning")
+                )
+        else:
+            if report.domain_check is None:
+                report.domain_check = result
+            else:
+                report.gaps.append(
+                    Gap("MULTIPLE_DOMAIN_CHECKS", f"More than one domain check link: {link}", severity="warning")
+                )
 
-    result = parse_check(target)
-    report.last_check = result
-    if not result or not VERDICT.match(result.verdict or ""):
+    if report.workspace_check is None:
         report.gaps.append(
-            Gap("CHECK_VERDICT", f"Check result has no valid verdict (pass / fail: reason): {link}", question="last")
+            Gap(
+                "NO_WORKSPACE_CHECK",
+                "No workspace check; run `dsw check .` and link checks/workspace.md.",
+                severity="warning",
+            )
         )
-    elif result.verdict.lower().startswith("fail"):
-        report.gaps.append(Gap("CHECK_FAILED", f"Last check failed: {result.verdict}", question="last"))
-    if result and not TIMESTAMP.search(result.timestamp or ""):
-        report.gaps.append(Gap("CHECK_TIMESTAMP", f"Check result has no timestamp: {link}", question="last"))
-    if result and not result.command:
-        report.gaps.append(Gap("CHECK_COMMAND", f"Check result has no command: {link}", question="last"))
+    if report.domain_check is None:
+        report.gaps.append(
+            Gap(
+                "NO_DOMAIN_CHECK",
+                "No domain check; the workspace check only proves structure.",
+                severity="warning",
+            )
+        )
 
     if not (root / "CONTEXT.md").is_file():
         report.gaps.append(

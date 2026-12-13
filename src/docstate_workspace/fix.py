@@ -1,9 +1,10 @@
 """Mechanical fixes for workspace-contract gaps.
 
-Only these actions are allowed:
+Allowed actions:
 
-- create ``checks/workspace.md`` when no project-owned check exists;
-- add a link to the latest check artifact on the control page.
+- create ``checks/workspace.md`` when no workspace check exists;
+- add a workspace-check link on the control page;
+- add a domain-check link when a project-owned check exists but is not linked.
 
 Prose decisions (the current step, the single next action, what history to move)
 stay with the owner. ``--dry-run`` shows the diff and writes nothing.
@@ -18,9 +19,21 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
 
-from .contract import Report, VERDICT, audit, find_check_link, find_control, now_iso, parse_check
+from .contract import (
+    Report,
+    VERDICT,
+    audit,
+    classify_check,
+    find_check_links,
+    find_control,
+    now_iso,
+    parse_check,
+)
 
 SKIP_DIRS = {".git", "node_modules", "archive", "dist", "build", "__pycache__"}
+CURRENT_HEADING = re.compile(
+    r"^##\s+.*(当前步骤|当前阶段|当前状态|现在是什么状态|Current step|Current phase|Current status)"
+)
 
 
 @dataclass
@@ -40,6 +53,7 @@ class FixResult:
     report: Report | None = None
     code: int = 0
     message: str = ""
+    control_diff: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -49,12 +63,13 @@ class FixResult:
             "changed": self.changed,
             "code": self.code,
             "message": self.message,
+            "control_diff": self.control_diff,
             "report": self.report.to_dict() if self.report else None,
         }
 
 
 def _is_zh(text: str) -> bool:
-    return any(key in text for key in ("当前步骤", "当前阶段", "当前状态", "最近一次检查"))
+    return any(key in text for key in ("当前步骤", "当前阶段", "当前状态", "最近一次检查", "工作区检查"))
 
 
 def _diff(rel: str, old: str, new: str) -> str:
@@ -78,20 +93,15 @@ def _link_line(rel: str, verdict: str, timestamp: str, zh: bool, *, label: str =
     return f"- {prefix}{body}"
 
 
-def _insert_link(text: str, line: str, section_line: str, heading: str) -> str:
-    if find_check_link(text):
-        return text
+def _insert_link(text: str, line: str, section_line: str, heading: str, heading_pattern: str) -> str:
     lines = text.splitlines()
 
     for index, current in enumerate(lines):
-        if re.match(r"^##\s+.*(最近一次检查|工作区检查|Latest check|Workspace check)", current):
+        if re.match(rf"^##\s+.*({heading_pattern})", current):
             merged = lines[: index + 1] + ["", line] + lines[index + 1 :]
             return "\n".join(merged).rstrip() + "\n"
 
-    current_heading = re.compile(
-        r"^##\s+.*(当前步骤|当前阶段|当前状态|现在是什么状态|Current step|Current phase|Current status)"
-    )
-    start = next((index for index, current in enumerate(lines) if current_heading.match(current)), None)
+    start = next((index for index, current in enumerate(lines) if CURRENT_HEADING.match(current)), None)
     if start is not None:
         end = next((index for index in range(start + 1, len(lines)) if lines[index].startswith("## ")), len(lines))
         block = [heading, "", section_line]
@@ -102,8 +112,7 @@ def _insert_link(text: str, line: str, section_line: str, heading: str) -> str:
         merged = lines[:end] + block + lines[end:]
         return "\n".join(merged).rstrip() + "\n"
 
-    merged = lines + ["", heading, "", section_line]
-    return "\n".join(merged).rstrip() + "\n"
+    return "\n".join(lines + ["", heading, "", section_line]).rstrip() + "\n"
 
 
 def _workspace_check_text(report: Report) -> tuple[str, str, str]:
@@ -180,68 +189,93 @@ def fix_project(root: Path, *, dry_run: bool = False) -> FixResult:
 
     text = control.read_text(encoding="utf-8")
     zh = _is_zh(text)
-    existing_link = find_check_link(text)
-    if existing_link:
-        target = (control.parent / existing_link).resolve()
-        if target.is_file():
-            report = audit(root)
-            return FixResult(
-                root=str(root),
-                dry_run=dry_run,
-                report=report,
-                code=0 if report.ok else 1,
-                message="check link already present; no mechanical changes",
-            )
-        return FixResult(
-            root=str(root),
-            dry_run=dry_run,
-            report=audit(root),
-            code=1,
-            message=f"check link is broken: {existing_link}; not overwriting",
-        )
+    links = find_check_links(text)
+
+    workspace_link: str | None = None
+    domain_link: str | None = None
+    for link in links:
+        target = (control.parent / link).resolve()
+        if classify_check(target) == "workspace":
+            workspace_link = workspace_link or link
+        else:
+            domain_link = domain_link or link
 
     candidates = [path for path in discover_check_artifacts(root) if _parseable(path)]
-    actions: list[FixAction] = []
-    check_text: str | None = None
+    workspace_candidate = next((path for path in candidates if classify_check(path) == "workspace"), None)
+    domain_candidates = [path for path in candidates if classify_check(path) == "domain"]
 
-    if candidates:
-        chosen = candidates[0]
-        check_rel = os.path.relpath(chosen, control.parent).replace(os.sep, "/")
+    actions: list[FixAction] = []
+    messages: list[str] = []
+    check_text: str | None = None
+    new_text = text
+
+    # Workspace check: create or link it.
+    if workspace_link is None:
+        if workspace_candidate is not None:
+            parsed = _parseable(workspace_candidate)
+            verdict = parsed.verdict if parsed else "unknown"
+            timestamp = parsed.timestamp if parsed else ""
+            rel = os.path.relpath(workspace_candidate, control.parent).replace(os.sep, "/")
+        else:
+            verdict, timestamp, check_text = _workspace_check_text(audit(root, include_check=False))
+            rel = "checks/workspace.md"
+            actions.append(
+                FixAction(
+                    kind="create_check",
+                    path=rel,
+                    detail=f"workspace check: {verdict}",
+                    diff=_diff(rel, "", check_text),
+                )
+            )
+        heading = "## 工作区检查" if zh else "## Workspace check"
+        label = "最近一次工作区检查" if zh else "Latest workspace check"
+        new_text = _insert_link(
+            new_text,
+            _link_line(rel, verdict, timestamp, zh, label=label),
+            _link_line(rel, verdict, timestamp, zh),
+            heading,
+            r"工作区检查|Workspace check",
+        )
+        actions.append(FixAction(kind="add_workspace_link", path=control.name, detail=f"link {rel}"))
+    else:
+        target = (control.parent / workspace_link).resolve()
+        if not target.is_file() and target == (root / "checks/workspace.md").resolve():
+            verdict, timestamp, check_text = _workspace_check_text(audit(root, include_check=False))
+            actions.append(
+                FixAction(
+                    kind="create_check",
+                    path="checks/workspace.md",
+                    detail=f"workspace check: {verdict}",
+                    diff=_diff("checks/workspace.md", "", check_text),
+                )
+            )
+
+    # Domain check: link an existing project-owned check; never invent one.
+    if domain_link is None and domain_candidates:
+        chosen = domain_candidates[0]
         parsed = _parseable(chosen)
         verdict = parsed.verdict if parsed else "unknown"
         timestamp = parsed.timestamp if parsed else ""
-    else:
-        structural = audit(root, include_check=False)
-        verdict, timestamp, check_text = _workspace_check_text(structural)
-        check_rel = "checks/workspace.md"
-
-    if check_text is not None:
-        heading = "## 工作区检查" if zh else "## Workspace check"
-        label = "最近一次工作区检查" if zh else "Latest workspace check"
-    else:
-        heading = "## 最近一次检查" if zh else "## Latest check"
-        label = "最近一次检查" if zh else "Last check"
-    line = _link_line(check_rel, verdict, timestamp, zh, label=label)
-    section_line = _link_line(check_rel, verdict, timestamp, zh)
-    new_text = _insert_link(text, line, section_line, heading)
-
-    if check_text is not None:
-        actions.append(
-            FixAction(
-                kind="create_check",
-                path=check_rel,
-                detail=f"workspace check: {verdict}",
-                diff=_diff(check_rel, "", check_text),
-            )
+        rel = os.path.relpath(chosen, control.parent).replace(os.sep, "/")
+        heading = "## 最近一次域检查" if zh else "## Latest domain check"
+        label = "最近一次域检查" if zh else "Latest domain check"
+        new_text = _insert_link(
+            new_text,
+            _link_line(rel, verdict, timestamp, zh, label=label),
+            _link_line(rel, verdict, timestamp, zh),
+            heading,
+            r"最近一次域检查|Latest domain check|最近一次检查|Latest check",
         )
-    actions.append(
-        FixAction(
-            kind="add_link",
-            path=control.name,
-            detail=f"link {check_rel}",
-            diff=_diff(control.name, text, new_text),
-        )
-    )
+        actions.append(FixAction(kind="add_domain_link", path=control.name, detail=f"link {rel}"))
+    elif domain_link is not None:
+        target = (control.parent / domain_link).resolve()
+        if not target.is_file():
+            messages.append(f"domain check link is broken: {domain_link}; not overwriting")
+
+    if not actions and not messages:
+        messages.append("check links already present; no mechanical changes")
+
+    control_diff = _diff(control.name, text, new_text) if new_text != text else ""
 
     if dry_run:
         return FixResult(
@@ -250,14 +284,16 @@ def fix_project(root: Path, *, dry_run: bool = False) -> FixResult:
             actions=actions,
             report=audit(root),
             code=1 if actions else 0,
+            message="; ".join(messages),
+            control_diff=control_diff,
         )
 
     changed: list[str] = []
     if check_text is not None:
-        target = root / check_rel
+        target = root / "checks/workspace.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(check_text, encoding="utf-8")
-        changed.append(check_rel)
+        changed.append("checks/workspace.md")
     if new_text != text:
         control.write_text(new_text, encoding="utf-8")
         changed.append(control.name)
@@ -270,6 +306,8 @@ def fix_project(root: Path, *, dry_run: bool = False) -> FixResult:
         changed=changed,
         report=final,
         code=0 if final.ok else 1,
+        message="; ".join(messages),
+        control_diff=control_diff,
     )
 
 
@@ -285,14 +323,17 @@ def print_fix(result: FixResult) -> None:
         print("plan:")
         for action in result.actions:
             print(f"  + {action.kind}: {action.detail}")
-        if result.dry_run:
-            for action in result.actions:
-                if action.diff:
-                    print(action.diff)
+    if result.dry_run:
+        for action in result.actions:
+            if action.kind == "create_check" and action.diff:
+                print(action.diff)
+        if result.control_diff:
+            print(result.control_diff)
     if result.changed:
         print("changed: " + ", ".join(result.changed))
     if result.report:
-        print(f"gaps: {len([gap for gap in result.report.gaps if gap.severity == 'error'])} error(s)")
+        errors = [gap for gap in result.report.gaps if gap.severity == "error"]
+        print(f"gaps: {len(errors)} error(s)")
         for gap in result.report.gaps:
             mark = "!" if gap.severity == "error" else "~"
             print(f"  {mark} [{gap.code}] {gap.message}")

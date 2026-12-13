@@ -28,6 +28,10 @@ The method comes from a simple observation: a project's state usually lives in c
 
 `dsw audit --fix` is the mechanical half of Restructure: it creates or links the latest check artifact. It does not rewrite the control page.
 
+## Two checks
+
+A workspace check (`checks/workspace.md`) proves the workspace is structurally readable. A domain check (for example `checks/latest.md` or `content/briefs/<id>/check.md`) proves the project's own work. A workspace check alone is not domain evidence.
+
 ## What this is not
 
 It is not a framework, not a numbered `stages/` tree, and not an LLM call. It is a contract for files that a memoryless agent can read.

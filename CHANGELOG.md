@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.0 — 2026-12-13
+
+- Audit reports the workspace check and the domain check separately.
+- Missing one is a warning; a linked check that fails is an error.
+- `audit --fix` creates or links `checks/workspace.md`, and links an existing domain check. It never invents a domain check.
+- Walk test Q3 reports workspace and domain separately.
+- Contract v0.2.
+- Tests: 17.
+
 ## v0.2.1 — 2026-12-13
 
 - Accept `下一项…行动` as a next-action heading (`下一项` synonym).

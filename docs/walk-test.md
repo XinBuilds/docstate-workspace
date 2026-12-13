@@ -12,7 +12,7 @@
 
 1. Where am I? (current step)
 2. What is the next action? (one action)
-3. Did the last check pass? (latest check artifact)
+3. Did the last check pass? Report workspace and domain separately.
 
 ## Pass condition
 

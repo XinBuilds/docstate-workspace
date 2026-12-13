@@ -1,5 +1,7 @@
 # Workspace contract v0.1
 
+> Superseded by [contract-v0-2.md](contract-v0-2.md) (2026-12-13).
+
 Status: v0.1, 2026-12-13.
 
 Scope: projects with a repeated workflow. One-off projects do not need this contract.
