@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 
-CONTROL_NAMES = ("README.md", "CONTEXT.md")
+CONTROL_NAMES = ("WORKSPACE.md", "README.md", "CONTEXT.md")
 VERDICT = re.compile(r"^(pass|fail\b.*)$", re.IGNORECASE)
 LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:?\d{2})?)?")

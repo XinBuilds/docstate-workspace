@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.6 — 2026-12-13
+
+- Prefer `WORKSPACE.md` as the control page when present; a public `README.md` can stay user-facing.
+- Tests: 38.
+
 ## v0.4.5 — 2026-12-13
 
 - `audit` skips Markdown table headers/separators when reading the current step.

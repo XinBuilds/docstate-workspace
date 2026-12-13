@@ -4,6 +4,8 @@ Use this when a project has a stage that has run at least twice. Do not write a 
 
 ## Header
 
+For a public package, put this control page in `WORKSPACE.md` and keep `README.md` user-facing.
+
 ```md
 # 阶段契约（<project>）
 

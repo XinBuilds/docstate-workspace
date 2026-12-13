@@ -589,6 +589,24 @@ class WorkspaceTest(unittest.TestCase):
             names = [stage["name"] for stage in payload["stages"]]
             self.assertIn("服务 / Serve", names)
 
+    def test_workspace_md_preferred_over_readme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Public package\n\nInstall and usage only.\n", encoding="utf-8")
+            (root / "WORKSPACE.md").write_text(
+                "# Workspace control\n\n## Current step\n\n- Step: S1\n\n## Next action\n\n- Do it\n\n"
+                "[check](checks/latest.md)\n",
+                encoding="utf-8",
+            )
+            (root / "checks").mkdir()
+            (root / "checks/latest.md").write_text(
+                "---\ntitle: check\n---\npass\n2026-12-13T00:00:00Z · dsw check .\n\n## Failures\n\n- none\n",
+                encoding="utf-8",
+            )
+            report = audit(root)
+            self.assertTrue(report.ok, report.to_dict())
+            self.assertEqual(report.control_page, "WORKSPACE.md")
+
     def test_audit_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):

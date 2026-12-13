@@ -74,6 +74,10 @@ It does not call an LLM. The agent reads the suggestion and the cited files, fil
 
 With `--external <path>` (or an external root mentioned in the README), scripts in the external project that the README does not mention are listed as **undocumented external scripts**. `--strict` exits 1 when any exist; `--write` adds an "undocumented external scripts" section to the skeleton.
 
+## Public packages
+
+Keep `README.md` user-facing. Put the current step, next action, and check links in `WORKSPACE.md`; `dsw` prefers `WORKSPACE.md` when it exists.
+
 ## What it does not do
 
 - It does not require numbered `stages/` directories.
@@ -115,6 +119,6 @@ The tools are siblings: they do not import each other. Use `docstate` when you n
 
 ## Status
 
-v0.4.5. Python 3.11+, standard library only. MIT.
+v0.4.6. Python 3.11+, standard library only. MIT.
 
 The method is inspired by Interpretable Context Methodology and `icm-architect`; this package is an independent implementation, not a copy.

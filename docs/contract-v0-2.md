@@ -12,7 +12,7 @@ Purpose: a memoryless agent, reading only project files, answers three questions
 
 ## 1. Control page
 
-- **1.1** The project root has one control page: `README.md` or `CONTEXT.md`.
+- **1.1** The project root has one control page: `WORKSPACE.md`, `README.md`, or `CONTEXT.md`. `WORKSPACE.md` takes precedence, so a public `README.md` can stay user-facing.
 - **1.2** It states what the project is, the current step (name or ID), one next action, continue/pause/stop conditions, and pointers to evidence.
 - **1.3** It does not store history. History lives in `CHANGELOG.md` or `validation/`; the control page keeps at most the last three summaries and a pointer.
 - **1.4** It points to the latest check artifacts and the current stage contract.
