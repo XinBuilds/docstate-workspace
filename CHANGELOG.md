@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.1 — 2026-12-13
+
+- Use absolute GitHub links in README so PyPI renders docs and examples correctly. No runtime changes.
+
 ## v0.1.0 — 2026-12-13
 
 - `dsw init` creates a control page, a stage contract, a changelog, and a first check result.

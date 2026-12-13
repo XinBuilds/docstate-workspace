@@ -56,15 +56,15 @@ checks/workspace.md  workspace check: verdict, timestamp, command
 
 ## Docs
 
-- [Methodology](docs/methodology.md)
-- [Invariants](docs/invariants.md)
-- [Walk test](docs/walk-test.md)
-- [Contract v0.1](docs/contract-v0-1.md)
+- [Methodology](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/methodology.md)
+- [Invariants](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/invariants.md)
+- [Walk test](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/walk-test.md)
+- [Contract v0.1](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-v0-1.md)
 
 ## Examples
 
-- [Minimal pipeline](examples/minimal-pipeline/) — a generated workspace that passes `dsw audit` and `dsw walktest`.
-- [Restructure existing](examples/restructure-existing/) — a project with a control page but no check artifact. `after/checks/latest.md` shows a project-owned check; the file name is free.
+- [Minimal pipeline](https://github.com/XinBuilds/docstate-workspace/tree/main/examples/minimal-pipeline) — a generated workspace that passes `dsw audit` and `dsw walktest`.
+- [Restructure existing](https://github.com/XinBuilds/docstate-workspace/tree/main/examples/restructure-existing) — a project with a control page but no check artifact. `after/checks/latest.md` shows a project-owned check; the file name is free.
 
 ## Tests
 
@@ -85,6 +85,6 @@ The tools are siblings: they do not import each other. Use `docstate` when you n
 
 ## Status
 
-v0.1.0. Python 3.11+, standard library only. MIT.
+v0.1.1. Python 3.11+, standard library only. MIT.
 
 The method is inspired by Interpretable Context Methodology and `icm-architect`; this package is an independent implementation, not a copy.
