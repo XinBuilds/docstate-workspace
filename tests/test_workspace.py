@@ -439,6 +439,64 @@ class WorkspaceTest(unittest.TestCase):
             validate = [stage for stage in payload["stages"] if stage["kind"] == "validate"][0]
             self.assertIn("npm run fast", validate["checks"])
 
+    def test_context_groups_build_scripts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            (root / "scripts").mkdir()
+            for name in ("build_data.py", "repair_data.py", "split_data.py"):
+                (root / "scripts" / name).write_text("# build\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            build = [stage for stage in payload["stages"] if stage["kind"] == "build"]
+            self.assertEqual(len(build), 1)
+            self.assertEqual(build[0]["name"], "构建 / Build")
+            for name in ("scripts/build_data.py", "scripts/repair_data.py", "scripts/split_data.py"):
+                self.assertIn(name, build[0]["sources"])
+
+    def test_context_no_pytest_without_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            (root / "scripts").mkdir()
+            (root / "scripts/test_gate.py").write_text("# test\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            validate = [stage for stage in payload["stages"] if stage["kind"] == "validate"][0]
+            self.assertIn("python3 scripts/test_gate.py", validate["checks"])
+            self.assertNotIn("pytest", validate["checks"])
+
+    def test_context_pytest_with_tests_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            (root / "tests").mkdir()
+            (root / "tests/test_gate.py").write_text("# test\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            validate = [stage for stage in payload["stages"] if stage["kind"] == "validate"][0]
+            self.assertIn("pytest", validate["checks"])
+
+    def test_context_ignores_recovery_heading(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 运行与恢复\n\n...\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            names = [stage["name"] for stage in payload["stages"]]
+            self.assertNotIn("运行与恢复", names)
+
     def test_audit_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):

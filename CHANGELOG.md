@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.4 — 2026-12-13
+
+- Add `extract`, `split`, `repair`, `merge`, `apply` verbs.
+- Group build-preparation scripts (`build`, `generate`, `extract`, `repair`, `split`, `merge`, `seed`) into one Build stage.
+- Add `恢复` to heading stopwords.
+- `pytest` is added only when `tests/` or a pytest config exists; standalone `scripts/test_*.py` no longer adds it.
+- Tests: 32.
+
 ## v0.4.3 — 2026-12-13
 
 - Add `docs/context-template.md`: header, six fields, footer, checklist, anti-patterns.

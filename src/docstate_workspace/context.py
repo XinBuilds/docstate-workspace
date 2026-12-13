@@ -69,7 +69,14 @@ SCRIPT_VERBS = {
     "analyze": ("build", "分析 / Analyze"),
     "report": ("build", "报告 / Report"),
     "forecast": ("build", "预测 / Forecast"),
+    "extract": ("build", "抽取 / Extract"),
+    "split": ("build", "拆分 / Split"),
+    "repair": ("build", "修复 / Repair"),
+    "merge": ("build", "合并 / Merge"),
+    "apply": ("operate", "应用 / Apply"),
 }
+
+BUILD_GROUP_VERBS = {"build", "generate", "render", "extract", "split", "repair", "merge", "seed"}
 
 SCRIPT_SUFFIXES = (".py", ".mjs", ".js", ".sh", ".ts")
 
@@ -77,7 +84,7 @@ HEADING_STOPWORDS = (
     "方式", "日期", "结构", "清单", "说明", "记录", "事项", "条件", "客户",
     "价值", "假设", "目录", "交付物", "文档", "链接", "参考", "附录", "版本",
     "历史", "变更", "状态", "地图", "索引", "入口", "概览", "定义", "目标",
-    "问题", "风险", "边界", "限制", "依赖", "交付", "下一步", "当前",
+    "问题", "风险", "边界", "限制", "依赖", "交付", "下一步", "当前", "恢复",
 )
 
 HEADING_PREFIX = re.compile(
@@ -240,6 +247,8 @@ def _add_script_stage(groups: dict[str, Stage], path: str, text: str, root: Path
     kind, label = SCRIPT_VERBS[verb]
     if kind == "validate":
         key, name = "validate", "验证 / Validate"
+    elif kind == "build" and verb in BUILD_GROUP_VERBS:
+        key, name = "build", "构建 / Build"
     else:
         key, name = f"{kind}:{verb}", label
     stage = groups.get(key)
@@ -259,6 +268,21 @@ def _add_script_stage(groups: dict[str, Stage], path: str, text: str, root: Path
         command = _script_command(path)
         if command and command not in stage.checks:
             stage.checks.append(command)
+
+
+def _has_pytest(root: Path) -> bool:
+    if (root / "tests").is_dir():
+        return True
+    if any((root / name).is_file() for name in ("pytest.ini", "tox.ini")):
+        return True
+    for name in ("pyproject.toml", "setup.cfg"):
+        path = root / name
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if "[tool.pytest" in text or "[tool:pytest]" in text:
+            return True
+    return False
 
 
 def _package_scripts(root: Path) -> list[tuple[str, str]]:
@@ -288,6 +312,8 @@ def _add_package_stage(groups: dict[str, Stage], name: str, command: str) -> Non
     kind, label = SCRIPT_VERBS[verb]
     if kind == "validate":
         key, stage_name = "validate", "验证 / Validate"
+    elif kind == "build" and verb in BUILD_GROUP_VERBS:
+        key, stage_name = "build", "构建 / Build"
     else:
         key, stage_name = f"{kind}:{verb}", label
     stage = groups.get(key)
@@ -391,7 +417,11 @@ def suggest_context(root: Path) -> Suggestion:
         sources = " ".join(validate.sources)
         if re.search(r"\.(test|spec)\.[cm]?js", sources) and "node --test" not in validate.checks:
             validate.checks.append("node --test")
-        if re.search(r"(^|/)test_[^/]+\.py|_test\.py", sources) and "pytest" not in validate.checks:
+        if (
+            re.search(r"(^|/)test_[^/]+\.py|_test\.py", sources)
+            and _has_pytest(root)
+            and "pytest" not in validate.checks
+        ):
             validate.checks.append("pytest")
 
     if script_stages:
