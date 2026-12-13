@@ -26,6 +26,8 @@ The method comes from a simple observation: a project's state usually lives in c
 - **Build**: extract a process that has already run at least twice into stages, contracts, and checks. Do not scaffold one-off work.
 - **Restructure**: audit an existing folder, classify its files, produce a gap table, then migrate. Mechanical moves can be automated; prose decisions stay with the owner.
 
+`dsw audit --fix` is the mechanical half of Restructure: it creates or links the latest check artifact. It does not rewrite the control page.
+
 ## What this is not
 
 It is not a framework, not a numbered `stages/` tree, and not an LLM call. It is a contract for files that a memoryless agent can read.

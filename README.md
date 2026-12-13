@@ -7,6 +7,8 @@ A project's current step, next action, and last check result usually live in cha
 - `dsw init` creates a control page, a stage contract, a changelog, and a first check result.
 - `dsw audit` reports gaps against the workspace contract.
 - `dsw check` writes `checks/workspace.md` with timestamp, verdict, command, and failures.
+- `dsw audit --fix` applies only mechanical fixes: create a check artifact when none exists, and add its link to the control page.
+- `dsw audit --fix --dry-run` prints the diff and writes nothing.
 - `dsw walktest` answers three questions: where am I, what is next, did the last check pass.
 
 ## Install
@@ -47,6 +49,17 @@ checks/workspace.md  workspace check: verdict, timestamp, command
 4. A latest check artifact with timestamp, verdict, and command.
 5. A walk test: a memoryless agent answers the three questions in at most three reads.
 
+## Mechanical fixes
+
+`dsw audit --fix` only does two things:
+
+1. If no project-owned check artifact exists, create `checks/workspace.md` with the workspace verdict.
+2. Add a link to the latest check on the control page.
+
+It does not rewrite prose, shorten the current step, choose the next action, or move history. Those stay with the owner.
+
+`--dry-run` shows a unified diff and writes nothing. Running `--fix` twice is a no-op.
+
 ## What it does not do
 
 - It does not require numbered `stages/` directories.
@@ -85,6 +98,6 @@ The tools are siblings: they do not import each other. Use `docstate` when you n
 
 ## Status
 
-v0.1.1. Python 3.11+, standard library only. MIT.
+v0.2.0. Python 3.11+, standard library only. MIT.
 
 The method is inspired by Interpretable Context Methodology and `icm-architect`; this package is an independent implementation, not a copy.

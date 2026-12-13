@@ -10,6 +10,7 @@ from pathlib import Path
 from . import __version__
 from .audit import print_report, run_check
 from .contract import audit
+from .fix import fix_project, print_fix
 from .init import init_project
 from .walktest import print_walktest, walktest
 
@@ -32,6 +33,8 @@ def _parser() -> argparse.ArgumentParser:
     audit_cmd = sub.add_parser("audit", help="report gaps against the workspace contract")
     audit_cmd.add_argument("path", nargs="?", default=".")
     audit_cmd.add_argument("--json", action="store_true")
+    audit_cmd.add_argument("--fix", action="store_true", help="apply mechanical fixes")
+    audit_cmd.add_argument("--dry-run", action="store_true", help="show the diff without writing (requires --fix)")
 
     check = sub.add_parser("check", help="write checks/latest.md with a verdict")
     check.add_argument("path", nargs="?", default=".")
@@ -69,6 +72,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if report.ok else 1
 
     if args.command == "audit":
+        if args.dry_run and not args.fix:
+            print("error: --dry-run requires --fix", file=sys.stderr)
+            return 2
+        if args.fix:
+            result = fix_project(Path(args.path), dry_run=args.dry_run)
+            if args.json:
+                print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+            else:
+                print_fix(result)
+            return result.code
         report = audit(Path(args.path))
         if args.json:
             print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))

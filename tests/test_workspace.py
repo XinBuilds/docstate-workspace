@@ -124,6 +124,87 @@ class WorkspaceTest(unittest.TestCase):
             self.assertIn("Phase 1", report.where or "")
             self.assertIn("复核 short.md", report.next_action or "")
 
+    def test_fix_creates_check_and_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## Current step\n\n- Step: S0\n\n## Next action\n\n- Do the thing\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(main(["audit", tmp, "--fix"]), 0)
+            self.assertTrue((root / "checks/workspace.md").is_file())
+            self.assertIn("checks/workspace.md", (root / "README.md").read_text(encoding="utf-8"))
+            self.assertTrue(audit(root).ok)
+
+            before_readme = (root / "README.md").read_text(encoding="utf-8")
+            before_check = (root / "checks/workspace.md").read_text(encoding="utf-8")
+            self.assertEqual(main(["audit", tmp, "--fix"]), 0)
+            self.assertEqual((root / "README.md").read_text(encoding="utf-8"), before_readme)
+            self.assertEqual((root / "checks/workspace.md").read_text(encoding="utf-8"), before_check)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["audit", tmp, "--fix", "--dry-run"]), 0)
+            self.assertIn("NO CHANGES", buf.getvalue())
+
+    def test_fix_links_existing_project_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## Current step\n\n- Step: S0\n\n## Next action\n\n- Do the thing\n",
+                encoding="utf-8",
+            )
+            brief = root / "content/briefs/B-1"
+            brief.mkdir(parents=True)
+            (brief / "check.md").write_text(
+                "---\ntitle: check\n---\npass\n2026-12-13T00:00:00Z · dsw check .\n\n## Failures\n\n- none\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(main(["audit", tmp, "--fix"]), 0)
+            readme = (root / "README.md").read_text(encoding="utf-8")
+            self.assertIn("content/briefs/B-1/check.md", readme)
+            self.assertFalse((root / "checks/workspace.md").exists())
+            self.assertTrue(audit(root).ok)
+
+    def test_fix_dry_run_does_not_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            readme = root / "README.md"
+            original = "# Demo\n\n## Current step\n\n- Step: S0\n\n## Next action\n\n- Do the thing\n"
+            readme.write_text(original, encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["audit", tmp, "--fix", "--dry-run"]), 1)
+            self.assertFalse((root / "checks").exists())
+            self.assertEqual(readme.read_text(encoding="utf-8"), original)
+            self.assertIn("CHANGES PLANNED", buf.getvalue())
+
+    def test_fix_without_control_page(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["audit", tmp, "--fix"]), 2)
+            self.assertIn("no control page", buf.getvalue())
+
+    def test_fix_does_not_overwrite_broken_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original = "# Demo\n\n## Current step\n\n- Step: S0\n\n## Next action\n\n- Do [check](checks/missing.md)\n"
+            (root / "README.md").write_text(original, encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["audit", tmp, "--fix"]), 1)
+            self.assertFalse((root / "checks/workspace.md").exists())
+            self.assertEqual((root / "README.md").read_text(encoding="utf-8"), original)
+            self.assertIn("check link is broken", buf.getvalue())
+
+    def test_dry_run_requires_fix(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(main(["audit", tmp, "--dry-run"]), 2)
+            self.assertIn("requires --fix", err.getvalue())
+
     def test_audit_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):

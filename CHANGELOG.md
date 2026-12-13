@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0 — 2026-12-13
+
+- `dsw audit --fix`: mechanical repair only. It links an existing project check, or creates `checks/workspace.md` when none exists.
+- `dsw audit --fix --dry-run`: unified diff, no writes.
+- Idempotent: a second run is a no-op.
+- Does not rewrite prose, shorten the current step, choose the next action, or move history.
+- Tests: 14.
+
 ## v0.1.1 — 2026-12-13
 
 - Use absolute GitHub links in README so PyPI renders docs and examples correctly. No runtime changes.
