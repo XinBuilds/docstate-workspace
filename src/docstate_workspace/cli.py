@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .audit import print_report, run_check
+from .context import render_suggestion, suggest_context, write_context
 from .contract import audit
 from .fix import fix_project, print_fix
 from .init import init_project
@@ -44,6 +45,15 @@ def _parser() -> argparse.ArgumentParser:
     walk.add_argument("path", nargs="?", default=".")
     walk.add_argument("--json", action="store_true")
 
+    context = sub.add_parser("context", help="suggest or write a CONTEXT.md skeleton")
+    context.add_argument("path", nargs="?", default=".")
+    context.add_argument("--suggest", action="store_true")
+    context.add_argument("--write", action="store_true")
+    context.add_argument("--json", action="store_true")
+    context.add_argument("--force", action="store_true")
+    context.add_argument("--dry-run", action="store_true")
+    context.add_argument("--lang", choices=("en", "zh"))
+
     return parser
 
 
@@ -70,6 +80,40 @@ def main(argv: list[str] | None = None) -> int:
                 if gap.severity == "error":
                     print(f"  ! [{gap.code}] {gap.message}")
         return 0 if report.ok else 1
+
+    if args.command == "context":
+        if args.suggest == args.write:
+            print("error: use exactly one of --suggest or --write", file=sys.stderr)
+            return 2
+        if args.dry_run and not args.write:
+            print("error: --dry-run requires --write", file=sys.stderr)
+            return 2
+        if args.suggest:
+            suggestion = suggest_context(Path(args.path))
+            if args.json:
+                print(json.dumps(suggestion.to_dict(), ensure_ascii=False, indent=2))
+            else:
+                print(render_suggestion(suggestion))
+            return 0
+        code, target, content = write_context(
+            Path(args.path), force=args.force, dry_run=args.dry_run, lang=args.lang
+        )
+        if args.json:
+            print(
+                json.dumps(
+                    {"path": target, "code": code, "dry_run": args.dry_run, "content": content},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+        elif args.dry_run:
+            print(content, end="")
+        elif code == 0:
+            print(f"wrote: {target}")
+            print("next: fill each TODO, then run `dsw audit .` and `dsw walktest .`")
+        else:
+            print(f"error: {content}", file=sys.stderr)
+        return code
 
     if args.command == "audit":
         if args.dry_run and not args.fix:

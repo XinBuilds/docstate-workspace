@@ -255,6 +255,64 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertEqual(main(["audit", tmp, "--dry-run"]), 2)
             self.assertIn("requires --fix", err.getvalue())
 
+    def test_context_suggest_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 研究方法\n\n...\n\n## 验证与验收\n\n...\n",
+                encoding="utf-8",
+            )
+            (root / "research").mkdir()
+            (root / "validation").mkdir()
+            (root / "checks").mkdir()
+            (root / "checks/latest.md").write_text(
+                "---\ntitle: check\n---\npass\n2026-12-13T00:00:00Z · dsw check .\n\n## Failures\n\n- none\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            kinds = {stage["kind"] for stage in payload["stages"]}
+            self.assertIn("research", kinds)
+            self.assertIn("validate", kinds)
+            self.assertIn("checks/latest.md", payload["checks"])
+            self.assertEqual(payload["current_step"], "S1")
+
+    def test_context_write_and_refuse_existing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 下一步\n\n- Do it\n\n## 研究方法\n",
+                encoding="utf-8",
+            )
+            (root / "research").mkdir()
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["context", tmp, "--write"]), 0)
+            content = (root / "CONTEXT.md").read_text(encoding="utf-8")
+            self.assertIn("# 阶段契约（草稿）", content)
+            self.assertIn("TODO", content)
+            self.assertIn("研究", content)
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(main(["context", tmp, "--write"]), 1)
+                self.assertEqual(main(["context", tmp, "--write", "--force"]), 0)
+
+    def test_context_write_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--write", "--dry-run"]), 0)
+            self.assertFalse((root / "CONTEXT.md").exists())
+            self.assertIn("# 阶段契约（草稿）", buf.getvalue())
+
+    def test_context_requires_one_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(main(["context", tmp]), 2)
+                self.assertEqual(main(["context", tmp, "--suggest", "--write"]), 2)
+
     def test_audit_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):

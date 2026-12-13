@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0 — 2026-12-13
+
+- `dsw context --suggest`: read-only evidence scan with candidate stages, inputs/outputs/checks, sources, and open questions.
+- `dsw context --write`: CONTEXT.md skeleton with TODOs and candidates. Refuses to overwrite unless `--force`; supports `--dry-run`.
+- No LLM call: the CLI prepares evidence; the agent fills the draft.
+- Tests: 21.
+
 ## v0.3.0 — 2026-12-13
 
 - Audit reports the workspace check and the domain check separately.

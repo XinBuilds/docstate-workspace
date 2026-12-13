@@ -28,6 +28,10 @@ The method comes from a simple observation: a project's state usually lives in c
 
 `dsw audit --fix` is the mechanical half of Restructure: it creates or links the latest check artifact. It does not rewrite the control page.
 
+## Drafting CONTEXT
+
+`dsw context --suggest` is the evidence step: candidate stages, input/output/check hints, sources, and open questions. `dsw context --write` writes only a skeleton. The agent fills the prose; the CLI stays model-agnostic.
+
 ## Two checks
 
 A workspace check (`checks/workspace.md`) proves the workspace is structurally readable. A domain check (for example `checks/latest.md` or `content/briefs/<id>/check.md`) proves the project's own work. A workspace check alone is not domain evidence.

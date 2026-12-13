@@ -9,6 +9,8 @@ A project's current step, next action, and last check result usually live in cha
 - `dsw check` writes `checks/workspace.md` with timestamp, verdict, command, and failures.
 - `dsw audit --fix` applies only mechanical fixes: create a check artifact when none exists, and add its link to the control page.
 - `dsw audit --fix --dry-run` prints the diff and writes nothing.
+- `dsw context --suggest` scans the project and prints candidate stages, sources, and open questions.
+- `dsw context --write` writes a CONTEXT.md skeleton of TODOs and candidates; it does not assert facts.
 - `dsw walktest` answers three questions: where am I, what is next, did the last check pass.
 
 ## Install
@@ -62,6 +64,14 @@ It does not rewrite prose, shorten the current step, choose the next action, or 
 
 `--dry-run` shows a unified diff and writes nothing. Running `--fix` twice is a no-op.
 
+## Context drafts
+
+`dsw context --suggest` is read-only. It scans README headings, directories, and check artifacts, then prints candidate stages with sources and open questions.
+
+`dsw context --write` writes a skeleton with TODO fields and candidate paths. It refuses to overwrite an existing `CONTEXT.md` unless `--force`. `--dry-run` prints the skeleton without writing.
+
+It does not call an LLM. The agent reads the suggestion and the cited files, fills the TODO fields, and runs `dsw audit` and `dsw walktest`.
+
 ## What it does not do
 
 - It does not require numbered `stages/` directories.
@@ -100,6 +110,6 @@ The tools are siblings: they do not import each other. Use `docstate` when you n
 
 ## Status
 
-v0.3.0. Python 3.11+, standard library only. MIT.
+v0.4.0. Python 3.11+, standard library only. MIT.
 
 The method is inspired by Interpretable Context Methodology and `icm-architect`; this package is an independent implementation, not a copy.
