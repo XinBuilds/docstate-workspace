@@ -4,7 +4,7 @@ Use this when a project has a stage that has run at least twice. Do not write a 
 
 ## Header
 
-For a public package, put this control page in `WORKSPACE.md` and keep `README.md` user-facing.
+For a public package, keep `README.md` user-facing and put the control page in `WORKSPACE.md`; this file remains the stage contract (`CONTEXT.md`).
 
 ```md
 # 阶段契约（<project>）

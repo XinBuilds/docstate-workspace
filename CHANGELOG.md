@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix `docs/context-template.md` wording: `WORKSPACE.md` is the control page; `CONTEXT.md` remains the stage contract.
+
 ## v0.4.6 — 2026-12-13
 
 - Prefer `WORKSPACE.md` as the control page when present; a public `README.md` can stay user-facing.
