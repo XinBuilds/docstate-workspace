@@ -72,7 +72,7 @@ It does not rewrite prose, shorten the current step, choose the next action, or 
 
 It does not call an LLM. The agent reads the suggestion and the cited files, fills the TODO fields, and runs `dsw audit` and `dsw walktest`.
 
-With `--external <path>` (or an external root mentioned in the README), scripts in the external project that the README does not mention are listed as **undocumented external scripts**. `--strict` exits 1 when any exist; `--write` adds an "undocumented external scripts" section to the skeleton.
+With `--external <path>` (or an external root mentioned in the control page), entry scripts in `scripts/`, `tools/`, `bin/`, and `deploy/` that the control page does not mention are listed as **undocumented external scripts**. `selftest_*`, `test_*`, and `src/` implementation modules are excluded; the list shows the first 12 paths and reports the full count. `--strict` exits 1 when any entry script is undocumented; `--write` adds an "undocumented external scripts" section to the skeleton.
 
 ## Public packages
 
@@ -91,6 +91,7 @@ Keep `README.md` user-facing. Put the current step, next action, and check links
 - [Invariants](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/invariants.md)
 - [Walk test](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/walk-test.md)
 - [Contract v0.2](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-v0-2.md)
+- [Contract freeze v0.4.7](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-freeze.md)
 - [CONTEXT template](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/context-template.md)
 
 ## Examples

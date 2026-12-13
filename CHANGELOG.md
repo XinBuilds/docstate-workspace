@@ -4,6 +4,14 @@
 
 - Fix `docs/context-template.md` wording: `WORKSPACE.md` is the control page; `CONTEXT.md` remains the stage contract.
 
+## v0.4.7 — 2026-12-13
+
+- External script audit counts entry scripts only: `scripts/`, `tools/`, `bin/`, `deploy/`; `selftest_*`, `test_*`, and `src/` implementation modules are excluded.
+- Report the full undocumented count separately from the first 12 paths, so a capped list no longer reads as the total.
+- `context --suggest` scans external roots for check candidates (`check*`, `verify*`, `selftest*`, `acceptance*`, `status*`) and ignores `__pycache__`.
+- Freeze the v0.4.7 judgement contract in `docs/contract-freeze.md`; `--suggest` heuristics and template wording stay open for 0.5.
+- Tests: 40.
+
 ## v0.4.6 — 2026-12-13
 
 - Prefer `WORKSPACE.md` as the control page when present; a public `README.md` can stay user-facing.

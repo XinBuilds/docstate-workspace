@@ -553,6 +553,52 @@ class WorkspaceTest(unittest.TestCase):
                 any(item.endswith("scripts/hidden_refresh.py") for item in payload["undocumented_external_scripts"])
             )
 
+    def test_context_external_scan_skips_tests_and_src(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault-project"
+            root.mkdir()
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n工程区：`lui-vault-external/projects/demo/`\n",
+                encoding="utf-8",
+            )
+            ext = Path(tmp) / "lui-vault-external/projects/demo"
+            (ext / "scripts").mkdir(parents=True)
+            (ext / "src").mkdir()
+            (ext / "scripts/hidden_refresh.py").write_text("# hidden\n", encoding="utf-8")
+            (ext / "scripts/selftest_hidden.py").write_text("# selftest\n", encoding="utf-8")
+            (ext / "scripts/check_gate.py").write_text("# check\n", encoding="utf-8")
+            (ext / "src/refresh_module.py").write_text("# module\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", str(root), "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            names = payload["undocumented_external_scripts"]
+            self.assertTrue(any(item.endswith("scripts/hidden_refresh.py") for item in names))
+            self.assertTrue(any(item.endswith("scripts/check_gate.py") for item in names))
+            self.assertFalse(any("selftest_hidden.py" in item for item in names))
+            self.assertFalse(any("src/refresh_module.py" in item for item in names))
+            self.assertEqual(payload["undocumented_total"], 2)
+            self.assertTrue(any(item.endswith("scripts/check_gate.py") for item in payload["checks"]))
+
+    def test_context_reports_undocumented_total_when_capped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault-project"
+            root.mkdir()
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n工程区：`lui-vault-external/projects/demo/`\n",
+                encoding="utf-8",
+            )
+            ext = Path(tmp) / "lui-vault-external/projects/demo"
+            (ext / "scripts").mkdir(parents=True)
+            for index in range(15):
+                (ext / f"scripts/hidden_refresh_{index:02d}.py").write_text("# hidden\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", str(root), "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            self.assertEqual(payload["undocumented_total"], 15)
+            self.assertEqual(len(payload["undocumented_external_scripts"]), 12)
+
     def test_current_step_skips_table_header(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

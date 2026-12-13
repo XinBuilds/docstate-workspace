@@ -82,6 +82,9 @@ BUILD_GROUP_VERBS = {"build", "generate", "render", "extract", "split", "repair"
 
 SCRIPT_SUFFIXES = (".py", ".mjs", ".js", ".sh", ".ts")
 
+EXTERNAL_ENTRY_DIRS = {"scripts", "tools", "bin", "deploy"}
+TEST_SCRIPT = re.compile(r"^(?:selftest_|test_)|_test\.py$|\.(?:test|spec)\.[cm]?[jt]s$")
+
 HEADING_STOPWORDS = (
     "方式", "日期", "结构", "清单", "说明", "记录", "事项", "条件", "客户",
     "价值", "假设", "目录", "交付物", "文档", "链接", "参考", "附录", "版本",
@@ -128,6 +131,7 @@ class Suggestion:
     scanned: list[str]
     external_roots: list[str] = field(default_factory=list)
     undocumented_external_scripts: list[str] = field(default_factory=list)
+    undocumented_total: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -140,6 +144,7 @@ class Suggestion:
             "scanned": self.scanned,
             "external_roots": self.external_roots,
             "undocumented_external_scripts": self.undocumented_external_scripts,
+            "undocumented_total": self.undocumented_total,
         }
 
 
@@ -167,7 +172,7 @@ def _exists(root: Path, *names: str) -> list[str]:
     return [name for name in names if (root / name).exists()]
 
 
-def _check_candidates(root: Path, text: str) -> list[str]:
+def _check_candidates(root: Path, text: str, external_roots: list[Path] | None = None) -> list[str]:
     found: list[str] = []
     checks_dir = root / "checks"
     if checks_dir.is_dir():
@@ -192,11 +197,24 @@ def _check_candidates(root: Path, text: str) -> list[str]:
             if any(word in lower for word in ("check", "verify", "selftest", "acceptance")):
                 found.append(str(path.relative_to(root)))
     for line in text.splitlines():
-        stripped = line.strip().strip("`")
+        stripped = re.sub(r"^[-*]\s+", "", line.strip()).strip("`")
         if re.match(r"^(python3?|node|npm|pytest|sh|dsw)\b", stripped, re.IGNORECASE) and re.search(
             r"\b(check|test|verify|selftest|acceptance)\b", stripped, re.IGNORECASE
         ):
             found.append(stripped)
+    for ext in external_roots or []:
+        for base in ("scripts", "tools", "bin"):
+            directory = ext / base
+            if not directory.is_dir():
+                continue
+            for path in sorted(directory.rglob("*")):
+                if not path.is_file():
+                    continue
+                if "__pycache__" in path.parts or path.suffix not in SCRIPT_SUFFIXES:
+                    continue
+                lower = path.name.lower()
+                if any(word in lower for word in ("check", "verify", "selftest", "acceptance", "status")):
+                    found.append(str(path.relative_to(ext)))
     out: list[str] = []
     for item in found:
         if item not in out:
@@ -248,21 +266,23 @@ def _external_roots(root: Path, text: str) -> list[Path]:
     return roots
 
 
-def _undocumented_external_scripts(roots: list[Path], text: str) -> list[str]:
+def _undocumented_external_scripts(roots: list[Path], text: str) -> tuple[list[str], int]:
     found: list[str] = []
     for ext in roots:
         for rel in _script_paths(ext, ""):
-            if rel.startswith("tests/") or "/tests/" in rel:
+            top = rel.split("/", 1)[0]
+            if top not in EXTERNAL_ENTRY_DIRS:
                 continue
-            if rel.startswith("lib/") or "/lib/" in rel:
+            name = Path(rel).name
+            if TEST_SCRIPT.search(name):
                 continue
             if _script_verb(rel) is None:
                 continue
-            name = Path(rel).name
             if rel in text or name in text:
                 continue
             found.append(f"{ext.name}/{rel}")
-    return sorted(set(found))[:12]
+    unique = sorted(set(found))
+    return unique[:12], len(unique)
 
 
 def _script_verb(path: str) -> str | None:
@@ -413,7 +433,15 @@ def suggest_context(root: Path, *, external_roots: list[Path] | None = None) -> 
         )
 
     text = control.read_text(encoding="utf-8")
-    checks = _check_candidates(root, text)
+    roots: list[Path] = []
+    for candidate in external_roots or []:
+        path = Path(candidate).resolve()
+        if path.is_dir() and path not in roots:
+            roots.append(path)
+    if not roots:
+        roots = _external_roots(root, text)
+
+    checks = _check_candidates(root, text, roots)
     stages: dict[str, Stage] = {}
 
     for _, heading in _readme_headings(text):
@@ -487,21 +515,14 @@ def suggest_context(root: Path, *, external_roots: list[Path] | None = None) -> 
             stage.outputs.extend(_exists(root, "dist", "build") or [])
 
     current = _current_step(text)
-    roots: list[Path] = []
-    for candidate in external_roots or []:
-        path = Path(candidate).resolve()
-        if path.is_dir() and path not in roots:
-            roots.append(path)
-    if not roots:
-        roots = _external_roots(root, text)
-    undocumented = _undocumented_external_scripts(roots, text)
+    undocumented, undocumented_total = _undocumented_external_scripts(roots, text)
 
     open_questions: list[str] = []
     if external_roots and not roots:
         open_questions.append("--external 指定的目录不存在；检查路径。")
-    if undocumented:
+    if undocumented_total:
         open_questions.append(
-            f"外部工程区有 {len(undocumented)} 个脚本未在 README 提到；确认归属或补 README。"
+            f"外部工程区有 {undocumented_total} 个入口脚本未在控制页提到；确认归属或补控制页。"
         )
     if current is None:
         table = re.search(r"\|\s*project_stage\s*\|\s*`?([^|`\n]+)`?\s*\|", text)
@@ -546,6 +567,7 @@ def suggest_context(root: Path, *, external_roots: list[Path] | None = None) -> 
         open_questions=open_questions[:6],
         external_roots=[str(path) for path in roots],
         undocumented_external_scripts=undocumented,
+        undocumented_total=undocumented_total,
         scanned=[control.name] + sorted(
             name for name in ("research", "design", "development", "validation", "checks", "tests", "scripts", "schema", "dist", "deploy") if (root / name).exists()
         ),
@@ -574,7 +596,8 @@ def render_suggestion(suggestion: Suggestion) -> str:
         lines.extend(["", "external roots:"])
         lines.extend([f"  - {item}" for item in suggestion.external_roots])
     if suggestion.undocumented_external_scripts:
-        lines.extend(["", "undocumented external scripts:"])
+        total = suggestion.undocumented_total or len(suggestion.undocumented_external_scripts)
+        lines.extend(["", f"undocumented external scripts (showing {len(suggestion.undocumented_external_scripts)} of {total}):"])
         lines.extend([f"  - {item}" for item in suggestion.undocumented_external_scripts])
     lines.extend(["", "open questions:"])
     lines.extend([f"  - {item}" for item in suggestion.open_questions] or ["  (none)"])
@@ -641,11 +664,18 @@ def render_skeleton(suggestion: Suggestion, lang: str | None = None) -> str:
     if suggestion.undocumented_external_scripts:
         lines.append("## 未登记的外部脚本" if zh else "## Undocumented external scripts")
         lines.append("")
+        total = suggestion.undocumented_total or len(suggestion.undocumented_external_scripts)
+        if total > len(suggestion.undocumented_external_scripts):
+            if zh:
+                lines.append(f"- 共 {total} 个；下面只列按路径排序的前 {len(suggestion.undocumented_external_scripts)} 个。")
+            else:
+                lines.append(f"- {total} total; only the first {len(suggestion.undocumented_external_scripts)} by path are listed.")
+            lines.append("")
         for script in suggestion.undocumented_external_scripts:
             if zh:
-                lines.append(f"- `{script}`：README 没提；确认属于哪个阶段，或补进 README。")
+                lines.append(f"- `{script}`：控制页没提；确认属于哪个阶段，或补进控制页。")
             else:
-                lines.append(f"- `{script}`: not mentioned in README; confirm the stage or document it.")
+                lines.append(f"- `{script}`: not mentioned in the control page; confirm the stage or document it.")
         lines.append("")
     lines.append("## 说明" if zh else "## Notes")
     lines.append("")
