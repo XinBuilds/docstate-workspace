@@ -4,6 +4,12 @@
 
 - Fix `docs/context-template.md` wording: `WORKSPACE.md` is the control page; `CONTEXT.md` remains the stage contract.
 
+## v0.4.9 — 2026-12-13
+
+- Add `dsw record --cmd "<command>"`: run an explicit check and write `checks/latest.md` with verdict, cwd, git HEAD, dirty flag, duration, and output SHA-256.
+- `audit` adds `CHECK_HEAD_STALE` when the recorded HEAD differs, `CHECK_NO_PROVENANCE` when a domain check has no head/cwd metadata, and `CHECK_DIRTY` when it was recorded on a dirty worktree. All are warnings.
+- Tests: 46.
+
 ## v0.4.8 — 2026-12-13
 
 - Add `dsw context --check`: verify backticked static paths in `CONTEXT.md`; generated/runtime prefixes and placeholders are skipped.

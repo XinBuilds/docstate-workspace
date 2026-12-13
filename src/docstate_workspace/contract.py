@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 import re
+import subprocess
 
 CONTROL_NAMES = ("WORKSPACE.md", "README.md", "CONTEXT.md")
 VERDICT = re.compile(r"^(pass|fail\b.*)$", re.IGNORECASE)
@@ -41,6 +42,11 @@ class CheckResult:
     command: str
     failures: list[str] = field(default_factory=list)
     kind: str = ""
+    head: str = ""
+    cwd: str = ""
+    dirty: str = ""
+    duration_ms: str = ""
+    output_sha256: str = ""
 
 
 @dataclass
@@ -203,7 +209,43 @@ def parse_check(path: Path) -> CheckResult | None:
         item = line.strip().lstrip("-*").strip()
         if item and item.lower() not in {"无", "none", "no failures"}:
             failures.append(item)
-    return CheckResult(str(path), verdict, timestamp, command, failures)
+    meta: dict[str, str] = {}
+    for line in body.splitlines():
+        match = re.match(r"^(head|cwd|dirty|duration_ms|output_sha256):\s*(.*)$", line.strip())
+        if match:
+            meta[match.group(1)] = match.group(2).strip()
+    return CheckResult(
+        str(path), verdict, timestamp, command, failures,
+        head=meta.get("head", ""),
+        cwd=meta.get("cwd", ""),
+        dirty=meta.get("dirty", ""),
+        duration_ms=meta.get("duration_ms", ""),
+        output_sha256=meta.get("output_sha256", ""),
+    )
+
+
+def _git_output(cwd: Path, *args: str) -> str:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(cwd), *args],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    if proc.returncode != 0:
+        return ""
+    return proc.stdout.strip()
+
+
+def _check_cwd(root: Path, result: CheckResult) -> Path:
+    if not result.cwd:
+        return root
+    candidate = Path(result.cwd)
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    return candidate.resolve()
 
 
 def _timestamp_epoch(value: str) -> float | None:
@@ -344,6 +386,36 @@ def audit(root: Path, *, include_check: bool = True) -> Report:
                 Gap(
                     "CHECK_STALE",
                     "Domain check predates CONTEXT.md; rerun the domain check.",
+                    severity="warning",
+                    question="last",
+                )
+            )
+    if report.domain_check is not None:
+        check_cwd = _check_cwd(root, report.domain_check)
+        current_head = _git_output(check_cwd, "rev-parse", "HEAD")
+        if report.domain_check.head and current_head and report.domain_check.head != current_head:
+            report.gaps.append(
+                Gap(
+                    "CHECK_HEAD_STALE",
+                    f"Domain check was recorded at HEAD {report.domain_check.head[:12]}, current is {current_head[:12]}.",
+                    severity="warning",
+                    question="last",
+                )
+            )
+        elif not report.domain_check.head:
+            report.gaps.append(
+                Gap(
+                    "CHECK_NO_PROVENANCE",
+                    "Domain check has no head/cwd metadata; record it with `dsw record` for provenance.",
+                    severity="warning",
+                    question="last",
+                )
+            )
+        if report.domain_check.dirty == "true":
+            report.gaps.append(
+                Gap(
+                    "CHECK_DIRTY",
+                    "Domain check was recorded on a dirty worktree; rerun on a clean tree before release.",
                     severity="warning",
                     question="last",
                 )

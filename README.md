@@ -12,6 +12,7 @@ A project's current step, next action, and last check result usually live in cha
 - `dsw context --suggest` scans the project and prints candidate stages, sources, and open questions.
 - `dsw context --write` writes a CONTEXT.md skeleton of TODOs and candidates; it does not assert facts.
 - `dsw context --check` verifies backticked static paths in an existing CONTEXT.md.
+- `dsw record --cmd "<command>"` runs an explicit check and records verdict, cwd, git HEAD, duration, and output hash.
 - `dsw walktest` answers three questions: where am I, what is next, did the last check pass.
 
 ## Install
@@ -74,6 +75,8 @@ It does not rewrite prose, shorten the current step, choose the next action, or 
 `dsw context --write` writes a skeleton with TODO fields and candidate paths. It refuses to overwrite an existing `CONTEXT.md` unless `--force`. `--dry-run` prints the skeleton without writing.
 
 `dsw context --check` reads an existing `CONTEXT.md` and verifies backticked static paths. It skips placeholders such as `runs/<run>/...` and generated prefixes (`runs/`, `out/`, `dist/`, `build/`).
+
+`dsw record --cmd "<command>" [--cwd <path>]` executes one explicit command and writes `checks/latest.md` with the verdict, working directory, git HEAD, dirty flag, duration, and output SHA-256. `audit` never runs the command itself; it only checks the recorded metadata.
 
 It does not call an LLM. The agent reads the suggestion and the cited files, fills the TODO fields, and runs `dsw audit` and `dsw walktest`.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -648,6 +649,69 @@ class WorkspaceTest(unittest.TestCase):
             os.utime(root / "CONTEXT.md", (future, future))
             report = audit(root)
             self.assertIn("CHECK_STALE", [gap.code for gap in report.gaps])
+
+    def test_record_writes_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    main(["record", str(root), "--cmd", "python3 -c 'print(1)'"]),
+                    0,
+                )
+            text = (root / "checks/latest.md").read_text(encoding="utf-8")
+            self.assertIn("pass", text.splitlines())
+            self.assertIn("cwd:", text)
+            self.assertIn("head:", text)
+            self.assertIn("dirty:", text)
+            self.assertIn("duration_ms:", text)
+            self.assertIn("output_sha256:", text)
+            self.assertIn("## Output", text)
+
+    def test_record_writes_failure_verdict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    main(["record", str(root), "--cmd", "python3 -c 'raise SystemExit(3)'"]),
+                    1,
+                )
+            text = (root / "checks/latest.md").read_text(encoding="utf-8")
+            self.assertIn("fail: exit 3", text)
+
+    def test_audit_warns_without_check_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 下一步\n\n- 做 S2\n\n[check](checks/latest.md)\n",
+                encoding="utf-8",
+            )
+            (root / "checks").mkdir()
+            (root / "checks/latest.md").write_text(
+                "pass\n2026-12-13T00:00:00Z · python3 check.py\n\n## Failures\n\n- none\n",
+                encoding="utf-8",
+            )
+            report = audit(root)
+            self.assertIn("CHECK_NO_PROVENANCE", [gap.code for gap in report.gaps])
+
+    def test_audit_warns_when_head_changed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=root, check=True)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 下一步\n\n- 做 S2\n\n[check](checks/latest.md)\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", "README.md"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "one"], cwd=root, check=True)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["record", str(root), "--cmd", "true"]), 0)
+            (root / "new.txt").write_text("x\n", encoding="utf-8")
+            subprocess.run(["git", "add", "new.txt"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "two"], cwd=root, check=True)
+            report = audit(root)
+            self.assertIn("CHECK_HEAD_STALE", [gap.code for gap in report.gaps])
 
     def test_current_step_skips_table_header(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

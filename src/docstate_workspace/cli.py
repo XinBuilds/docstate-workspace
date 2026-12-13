@@ -13,6 +13,7 @@ from .context import check_context, render_suggestion, suggest_context, write_co
 from .contract import audit
 from .fix import fix_project, print_fix
 from .init import init_project
+from .record import record_check
 from .walktest import print_walktest, walktest
 
 
@@ -56,6 +57,13 @@ def _parser() -> argparse.ArgumentParser:
     context.add_argument("--lang", choices=("en", "zh"))
     context.add_argument("--external", action="append", help="external project root to check")
     context.add_argument("--strict", action="store_true", help="exit 1 when undocumented external scripts exist")
+
+    record = sub.add_parser("record", help="run a check command and write checks/latest.md with provenance")
+    record.add_argument("path", nargs="?", default=".")
+    record.add_argument("--cmd", required=True, help="command to run (shell syntax)")
+    record.add_argument("--cwd", help="working directory for the command (default: project root)")
+    record.add_argument("--timeout", type=int, default=300)
+    record.add_argument("--json", action="store_true")
 
     return parser
 
@@ -181,6 +189,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"wrote: {out}")
             print_report(report)
         return 0 if report.ok else 1
+
+    if args.command == "record":
+        code, target, verdict = record_check(
+            Path(args.path),
+            args.cmd,
+            cwd=Path(args.cwd) if args.cwd else None,
+            timeout=args.timeout,
+        )
+        if args.json:
+            print(json.dumps({"path": str(target), "code": code, "verdict": verdict}, ensure_ascii=False))
+        else:
+            print(f"wrote: {target}")
+            print(f"verdict: {verdict}")
+        return 0 if code == 0 else 1
 
     if args.command == "walktest":
         report, out, ok = walktest(Path(args.path))

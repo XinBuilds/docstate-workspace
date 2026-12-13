@@ -1,3 +1,3 @@
 """docstate-workspace: keep a project workspace self-describing."""
 
-__version__ = "0.4.8"
+__version__ = "0.4.9"
