@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1 — 2026-12-13
+
+- Accept `下一项…行动` as a next-action heading (`下一项` synonym).
+- Fix an extra blank line inserted by `audit --fix` before a new check section.
+- Tests: 16.
+
 ## v0.2.0 — 2026-12-13
 
 - `dsw audit --fix`: mechanical repair only. It links an existing project check, or creates `checks/workspace.md` when none exists.

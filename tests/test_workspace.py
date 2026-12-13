@@ -198,6 +198,21 @@ class WorkspaceTest(unittest.TestCase):
             self.assertEqual((root / "README.md").read_text(encoding="utf-8"), original)
             self.assertIn("check link is broken", buf.getvalue())
 
+    def test_next_item_experiment_heading(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前阶段\n\n- 阶段：Phase 1\n\n## 下一项现实验证行动\n\n- 去现场验证\n\n[check.md](check.md)\n",
+                encoding="utf-8",
+            )
+            (root / "check.md").write_text(
+                "---\ntitle: check\n---\npass\n2026-12-13T00:00:00Z · dsw check .\n\n## 不符项\n\n- 无\n",
+                encoding="utf-8",
+            )
+            report = audit(root)
+            self.assertTrue(report.ok, report.to_dict())
+            self.assertIn("去现场验证", report.next_action or "")
+
     def test_dry_run_requires_fix(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             err = io.StringIO()

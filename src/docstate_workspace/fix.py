@@ -94,7 +94,11 @@ def _insert_link(text: str, line: str, section_line: str, heading: str) -> str:
     start = next((index for index, current in enumerate(lines) if current_heading.match(current)), None)
     if start is not None:
         end = next((index for index in range(start + 1, len(lines)) if lines[index].startswith("## ")), len(lines))
-        block = ["", heading, "", section_line, ""]
+        block = [heading, "", section_line]
+        if end == 0 or lines[end - 1].strip():
+            block = [""] + block
+        if end < len(lines) and lines[end].strip():
+            block = block + [""]
         merged = lines[:end] + block + lines[end:]
         return "\n".join(merged).rstrip() + "\n"
 

@@ -197,7 +197,7 @@ def audit(root: Path, *, include_check: bool = True) -> Report:
         )
 
     next_action = frontmatter_value(text, "next_action") or first_value(
-        section(text, "下一步", "下一验证动作", "下一步行动", "Next action", "Next step", "What is next", "What's next")
+        section(text, "下一步", "下一验证动作", "下一步行动", "下一项", "Next action", "Next step", "What is next", "What's next")
     )
     if next_action:
         report.next_action = next_action
