@@ -1,0 +1,90 @@
+# docstate-workspace
+
+Keep a project workspace self-describing, so a new session can pick up from files alone.
+
+A project's current step, next action, and last check result usually live in chat history. `dsw` puts them on disk and checks that they are still there.
+
+- `dsw init` creates a control page, a stage contract, a changelog, and a first check result.
+- `dsw audit` reports gaps against the workspace contract.
+- `dsw check` writes `checks/workspace.md` with timestamp, verdict, command, and failures.
+- `dsw walktest` answers three questions: where am I, what is next, did the last check pass.
+
+## Install
+
+```sh
+pipx install docstate-workspace
+```
+
+From a checkout:
+
+```sh
+pipx install .
+```
+
+## 60-second example
+
+```sh
+mkdir demo && cd demo
+dsw init . --name "Demo"
+dsw audit .
+dsw walktest .
+```
+
+`dsw init` creates:
+
+```
+README.md          control page: current step, next action, conditions
+CONTEXT.md         stage contract: input, output, check
+CHANGELOG.md       full history
+checks/workspace.md  workspace check: verdict, timestamp, command
+```
+
+## What it checks
+
+1. A control page with a current step and one next action.
+2. A stage contract for stages that have run at least twice.
+3. Factory / product separation: stable rules and templates stay out of per-run outputs.
+4. A latest check artifact with timestamp, verdict, and command.
+5. A walk test: a memoryless agent answers the three questions in at most three reads.
+
+## What it does not do
+
+- It does not require numbered `stages/` directories.
+- It does not ask one-off projects to write a `CONTEXT.md`.
+- It does not store a project's history in the control page.
+- It does not call an LLM. It checks that the files a memoryless agent needs are present.
+
+## Docs
+
+- [Methodology](docs/methodology.md)
+- [Invariants](docs/invariants.md)
+- [Walk test](docs/walk-test.md)
+- [Contract v0.1](docs/contract-v0-1.md)
+
+## Examples
+
+- [Minimal pipeline](examples/minimal-pipeline/) — a generated workspace that passes `dsw audit` and `dsw walktest`.
+- [Restructure existing](examples/restructure-existing/) — a project with a control page but no check artifact. `after/checks/latest.md` shows a project-owned check; the file name is free.
+
+## Tests
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+## Relation to the docstate family
+
+| Tool | Keeps this from drifting |
+|---|---|
+| `docstate` | numbers and facts in Markdown |
+| `docstate-arch` | architecture facts derived from code and config |
+| `docstate-contract` | contract sentences in prose |
+| `docstate-workspace` | workspace structure and stage state |
+
+The tools are siblings: they do not import each other. Use `docstate` when you need generated blocks; use `dsw` when you need a workspace that a new session can pick up.
+
+## Status
+
+v0.1.0. Python 3.11+, standard library only. MIT.
+
+The method is inspired by Interpretable Context Methodology and `icm-architect`; this package is an independent implementation, not a copy.

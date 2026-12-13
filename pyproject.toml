@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docstate-workspace"
+version = "0.1.0"
+description = "Keep a project workspace self-describing: current step, next action, last check."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "The docstate authors" }]
+keywords = ["workspace", "documentation", "agents", "docstate", "walktest"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: OS Independent",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/XinBuilds/docstate-workspace"
+Repository = "https://github.com/XinBuilds/docstate-workspace"
+Issues = "https://github.com/XinBuilds/docstate-workspace/issues"
+
+[project.scripts]
+dsw = "docstate_workspace.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+docstate_workspace = ["templates/**/*.md", "schemas/*.json"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]

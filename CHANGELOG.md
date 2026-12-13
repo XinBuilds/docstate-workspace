@@ -1,0 +1,18 @@
+# Changelog
+
+## v0.1.0 — 2026-12-13
+
+- `dsw init` creates a control page, a stage contract, a changelog, and a first check result.
+- `dsw audit` reports gaps against the workspace contract.
+- `dsw check` writes `checks/workspace.md`; project-owned checks can use any name (for example `checks/latest.md`).
+- `dsw walktest` answers the three questions and writes `checks/walktest.md`.
+- English and Chinese templates, Python 3.11+, standard library only.
+- Docs: methodology, invariants, walk test, workspace contract v0.1.
+- Examples: `minimal-pipeline` (passes) and `restructure-existing` (before fails with `NO_CHECK_LINK`, after passes).
+- Tests: 8 unittest cases; GitHub Actions matrix for Ubuntu, macOS, Windows and Python 3.11–3.13.
+
+### Audit quality
+
+- Accepts common heading synonyms: `当前步骤` / `当前阶段` / `当前状态` and `下一步` / `下一验证动作`.
+- Warns when the current step or next action looks like a status paragraph.
+- Ignores `checklist` links when looking for the latest check artifact.

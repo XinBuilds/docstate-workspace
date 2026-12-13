@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/XinBuilds/docstate-workspace/schemas/check-result.json",
+  "title": "docstate-workspace check result",
+  "type": "object",
+  "required": ["verdict", "timestamp", "command"],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "pattern": "^(pass|fail: .+)$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "command": {
+      "type": "string",
+      "minLength": 1
+    },
+    "failures": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}
