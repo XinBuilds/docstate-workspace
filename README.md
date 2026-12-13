@@ -85,11 +85,14 @@ It does not call an LLM. The agent reads the suggestion and the cited files, fil
 - [Invariants](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/invariants.md)
 - [Walk test](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/walk-test.md)
 - [Contract v0.2](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-v0-2.md)
+- [CONTEXT template](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/context-template.md)
 
 ## Examples
 
 - [Minimal pipeline](https://github.com/XinBuilds/docstate-workspace/tree/main/examples/minimal-pipeline) — a generated workspace that passes `dsw audit` and `dsw walktest`.
 - [Restructure existing](https://github.com/XinBuilds/docstate-workspace/tree/main/examples/restructure-existing) — a project with a control page but no check artifact. `after/checks/latest.md` shows a project-owned check; the file name is free.
+- [Batch pipeline CONTEXT](https://github.com/XinBuilds/docstate-workspace/blob/main/examples/context-filled/batch-pipeline.md) — a filled weekly pipeline.
+- [Service dashboard CONTEXT](https://github.com/XinBuilds/docstate-workspace/blob/main/examples/context-filled/service-dashboard.md) — a filled collector + service.
 
 ## Tests
 
@@ -110,6 +113,6 @@ The tools are siblings: they do not import each other. Use `docstate` when you n
 
 ## Status
 
-v0.4.2. Python 3.11+, standard library only. MIT.
+v0.4.3. Python 3.11+, standard library only. MIT.
 
 The method is inspired by Interpretable Context Methodology and `icm-architect`; this package is an independent implementation, not a copy.

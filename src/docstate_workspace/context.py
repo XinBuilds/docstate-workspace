@@ -541,6 +541,17 @@ def render_skeleton(suggestion: Suggestion, lang: str | None = None) -> str:
             lines.append(f"- Check: TODO{check_hint}")
             lines.append(f"- Sources: {sources}")
         lines.append("")
+    lines.append("## 说明" if zh else "## Notes")
+    lines.append("")
+    if zh:
+        lines.append("- 一次性动作（部署/安装）：TODO")
+        lines.append("- 生成物 / 运行时产物：TODO")
+        lines.append("- 域检查：`checks/latest.md`；工作区检查：`checks/workspace.md`")
+    else:
+        lines.append("- One-time actions (deploy/install): TODO")
+        lines.append("- Generated / runtime artifacts: TODO")
+        lines.append("- Domain check: `checks/latest.md`; workspace check: `checks/workspace.md`")
+    lines.append("")
     if low_stages:
         lines.append("## 待确认候选" if zh else "## Low-confidence candidates")
         lines.append("")

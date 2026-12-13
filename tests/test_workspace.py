@@ -307,6 +307,16 @@ class WorkspaceTest(unittest.TestCase):
             self.assertFalse((root / "CONTEXT.md").exists())
             self.assertIn("# 阶段契约（草稿）", buf.getvalue())
 
+    def test_context_write_has_notes_section(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["context", tmp, "--write"]), 0)
+            content = (root / "CONTEXT.md").read_text(encoding="utf-8")
+            self.assertIn("## 说明", content)
+            self.assertIn("一次性动作", content)
+
     def test_context_requires_one_mode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.3 — 2026-12-13
+
+- Add `docs/context-template.md`: header, six fields, footer, checklist, anti-patterns.
+- Add two sanitized filled examples: `examples/context-filled/batch-pipeline.md` and `service-dashboard.md`.
+- `context --write` skeleton gains a Notes section for one-time actions and generated/runtime artifacts.
+- Tests: 28.
+
 ## v0.4.2 — 2026-12-13
 
 - Heading normalization and stopwords for AI-generated docs: `运行方式`, `最近评审日期`, `交付物`, `下一步` and similar headings are not stages.
