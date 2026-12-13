@@ -20,6 +20,8 @@
 
 These may change in a 0.5 release. They do not change what makes `audit` and `walktest` pass.
 
+Patch releases may add non-frozen diagnostics, such as `CHECK_STALE` or `context --check`; they do not change the frozen six fields or the three-question contract.
+
 ## Unfreeze triggers
 
 Open a 0.5 discussion when one of these happens:

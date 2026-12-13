@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -598,6 +599,55 @@ class WorkspaceTest(unittest.TestCase):
             payload = json.loads(buf.getvalue())
             self.assertEqual(payload["undocumented_total"], 15)
             self.assertEqual(len(payload["undocumented_external_scripts"]), 12)
+
+    def test_context_check_reports_missing_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault-project"
+            root.mkdir()
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 下一步\n\n- 做 S2\n",
+                encoding="utf-8",
+            )
+            (root / "CONTEXT.md").write_text(
+                "- 输入：`README.md`、`src/app.py`、`missing/file.py`、`runs/<run>/plan.json`、`plan.json`、`/sign`\n",
+                encoding="utf-8",
+            )
+            ext = Path(tmp) / "external"
+            (ext / "src").mkdir(parents=True)
+            (ext / "src/app.py").write_text("# app\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(
+                    main(["context", str(root), "--check", "--external", str(ext), "--json"]),
+                    1,
+                )
+            payload = json.loads(buf.getvalue())
+            self.assertEqual(payload["missing"], ["missing/file.py"])
+            (ext / "missing").mkdir()
+            (ext / "missing/file.py").write_text("# now exists\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    main(["context", str(root), "--check", "--external", str(ext)]),
+                    0,
+                )
+
+    def test_audit_warns_when_domain_check_predates_context(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n## 下一步\n\n- 做 S2\n\n[check](checks/latest.md)\n",
+                encoding="utf-8",
+            )
+            (root / "CONTEXT.md").write_text("# Context\n", encoding="utf-8")
+            (root / "checks").mkdir()
+            (root / "checks/latest.md").write_text(
+                "pass\n2020-01-01T00:00:00Z · python3 check.py\n\n## Failures\n\n- none\n",
+                encoding="utf-8",
+            )
+            future = (root / "CONTEXT.md").stat().st_mtime + 10
+            os.utime(root / "CONTEXT.md", (future, future))
+            report = audit(root)
+            self.assertIn("CHECK_STALE", [gap.code for gap in report.gaps])
 
     def test_current_step_skips_table_header(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

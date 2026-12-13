@@ -729,3 +729,55 @@ def write_context(
         return code, str(target), content
     target.write_text(content, encoding="utf-8")
     return code, str(target), content
+
+
+PATH_TOKEN = re.compile(r"`([^`\n]+)`")
+GENERATED_PREFIXES = (
+    "runs/", "out/", "dist/", "build/", "node_modules/", ".venv/",
+    "audit/", "staging/", "attempts/", "signoff/", "promote/", "acceptance/",
+)
+
+
+def _path_tokens(text: str) -> list[str]:
+    tokens: list[str] = []
+    for match in PATH_TOKEN.finditer(text):
+        token = match.group(1).strip()
+        if not token or token in tokens:
+            continue
+        if any(char in token for char in "<>*?|$~ ") or token.startswith(("--", "/")):
+            continue
+        if token.startswith(("http://", "https://", "mailto:")):
+            continue
+        if token.startswith(GENERATED_PREFIXES):
+            continue
+        if "/" not in token and token not in {"README.md", "CONTEXT.md", "WORKSPACE.md", "CHANGELOG.md"}:
+            continue
+        if "/" not in token and Path(token).suffix not in {
+            ".py", ".md", ".json", ".toml", ".yaml", ".yml", ".sh", ".mjs", ".js", ".ts", ".txt"
+        }:
+            continue
+        tokens.append(token)
+    return tokens
+
+
+def check_context(root: Path, *, external_roots: list[Path] | None = None) -> list[tuple[str, list[str]]]:
+    """Return (token, tried paths) for backticked paths that do not exist."""
+    root = root.resolve()
+    target = root / "CONTEXT.md"
+    if not target.is_file():
+        raise FileNotFoundError(f"CONTEXT.md not found: {target}")
+    text = target.read_text(encoding="utf-8")
+    roots: list[Path] = []
+    for candidate in external_roots or []:
+        path = Path(candidate).resolve()
+        if path.is_dir() and path not in roots:
+            roots.append(path)
+    if not roots:
+        roots = _external_roots(root, text)
+    missing: list[tuple[str, list[str]]] = []
+    for token in _path_tokens(text):
+        tried = [root / token] + [external / token for external in roots]
+        if any(candidate.exists() for candidate in tried):
+            continue
+        missing.append((token, [str(candidate) for candidate in tried]))
+    return missing

@@ -59,6 +59,7 @@ Every repeated stage has six fields:
 - [ ] The CONTEXT points to design/testing documents instead of copying them.
 - [ ] One-time deployment is in 说明, not a stage.
 - [ ] Generated and runtime artifacts are marked "do not hand-edit".
+- [ ] `dsw context --check .` passes for static paths.
 - [ ] `dsw audit .` and `dsw walktest .` pass.
 
 ## Anti-patterns

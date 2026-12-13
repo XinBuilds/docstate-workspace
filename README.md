@@ -11,6 +11,7 @@ A project's current step, next action, and last check result usually live in cha
 - `dsw audit --fix --dry-run` prints the diff and writes nothing.
 - `dsw context --suggest` scans the project and prints candidate stages, sources, and open questions.
 - `dsw context --write` writes a CONTEXT.md skeleton of TODOs and candidates; it does not assert facts.
+- `dsw context --check` verifies backticked static paths in an existing CONTEXT.md.
 - `dsw walktest` answers three questions: where am I, what is next, did the last check pass.
 
 ## Install
@@ -64,11 +65,15 @@ It does not rewrite prose, shorten the current step, choose the next action, or 
 
 `--dry-run` shows a unified diff and writes nothing. Running `--fix` twice is a no-op.
 
+`audit` warns with `CHECK_STALE` when the domain check timestamp is older than `CONTEXT.md`; rerun the domain check after changing the stage contract.
+
 ## Context drafts
 
 `dsw context --suggest` is read-only. It scans README headings, directories, script names, and check commands, then prints candidate stages with sources and open questions. Script names are candidates, not facts. Non-stage headings such as `运行方式` and `最近评审日期` are ignored; test files are aggregated; `package.json` scripts are read.
 
 `dsw context --write` writes a skeleton with TODO fields and candidate paths. It refuses to overwrite an existing `CONTEXT.md` unless `--force`. `--dry-run` prints the skeleton without writing.
+
+`dsw context --check` reads an existing `CONTEXT.md` and verifies backticked static paths. It skips placeholders such as `runs/<run>/...` and generated prefixes (`runs/`, `out/`, `dist/`, `build/`).
 
 It does not call an LLM. The agent reads the suggestion and the cited files, fills the TODO fields, and runs `dsw audit` and `dsw walktest`.
 

@@ -4,6 +4,12 @@
 
 - Fix `docs/context-template.md` wording: `WORKSPACE.md` is the control page; `CONTEXT.md` remains the stage contract.
 
+## v0.4.8 — 2026-12-13
+
+- Add `dsw context --check`: verify backticked static paths in `CONTEXT.md`; generated/runtime prefixes and placeholders are skipped.
+- `audit` adds `CHECK_STALE` when the domain check timestamp predates `CONTEXT.md`; it is a warning, not an error.
+- Tests: 42.
+
 ## v0.4.7 — 2026-12-13
 
 - External script audit counts entry scripts only: `scripts/`, `tools/`, `bin/`, `deploy/`; `selftest_*`, `test_*`, and `src/` implementation modules are excluded.

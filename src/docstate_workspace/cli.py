@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .audit import print_report, run_check
-from .context import render_suggestion, suggest_context, write_context
+from .context import check_context, render_suggestion, suggest_context, write_context
 from .contract import audit
 from .fix import fix_project, print_fix
 from .init import init_project
@@ -49,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
     context.add_argument("path", nargs="?", default=".")
     context.add_argument("--suggest", action="store_true")
     context.add_argument("--write", action="store_true")
+    context.add_argument("--check", action="store_true", help="check backticked paths in CONTEXT.md")
     context.add_argument("--json", action="store_true")
     context.add_argument("--force", action="store_true")
     context.add_argument("--dry-run", action="store_true")
@@ -84,6 +85,33 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if report.ok else 1
 
     if args.command == "context":
+        if args.check and (args.suggest or args.write):
+            print("error: --check cannot be combined with --suggest or --write", file=sys.stderr)
+            return 2
+        if args.check:
+            try:
+                missing = check_context(
+                    Path(args.path),
+                    external_roots=[Path(path) for path in (args.external or [])],
+                )
+            except FileNotFoundError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            if args.json:
+                print(json.dumps(
+                    {"ok": not missing, "missing": [token for token, _ in missing]},
+                    ensure_ascii=False,
+                    indent=2,
+                ))
+            elif missing:
+                print(f"CONTEXT paths: {len(missing)} missing")
+                for token, tried in missing:
+                    print(f"  ! {token}")
+                    for path in tried:
+                        print(f"      tried {path}")
+            else:
+                print("CONTEXT paths: OK")
+            return 1 if missing else 0
         if args.suggest == args.write:
             print("error: use exactly one of --suggest or --write", file=sys.stderr)
             return 2

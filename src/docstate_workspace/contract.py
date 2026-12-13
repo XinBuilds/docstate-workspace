@@ -206,6 +206,18 @@ def parse_check(path: Path) -> CheckResult | None:
     return CheckResult(str(path), verdict, timestamp, command, failures)
 
 
+def _timestamp_epoch(value: str) -> float | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
+
+
 def audit(root: Path, *, include_check: bool = True) -> Report:
     root = root.resolve()
     report = Report(root=str(root))
@@ -324,6 +336,18 @@ def audit(root: Path, *, include_check: bool = True) -> Report:
                 severity="warning",
             )
         )
+    context = root / "CONTEXT.md"
+    if report.domain_check is not None and context.is_file():
+        checked_at = _timestamp_epoch(report.domain_check.timestamp)
+        if checked_at is not None and checked_at + 1 < context.stat().st_mtime:
+            report.gaps.append(
+                Gap(
+                    "CHECK_STALE",
+                    "Domain check predates CONTEXT.md; rerun the domain check.",
+                    severity="warning",
+                    question="last",
+                )
+            )
 
     if not (root / "CONTEXT.md").is_file():
         report.gaps.append(
