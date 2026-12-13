@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix `docs/context-template.md` wording: `WORKSPACE.md` is the control page; `CONTEXT.md` remains the stage contract.
+- Label the contract-freeze link as the `v0.4.7` baseline, so it is not read as the current version.
 
 ## v0.4.9 — 2026-12-13
 

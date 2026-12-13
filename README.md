@@ -99,7 +99,7 @@ Keep `README.md` user-facing. Put the current step, next action, and check links
 - [Invariants](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/invariants.md)
 - [Walk test](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/walk-test.md)
 - [Contract v0.2](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-v0-2.md)
-- [Contract freeze v0.4.7](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-freeze.md)
+- [Contract freeze (v0.4.7 baseline)](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/contract-freeze.md)
 - [CONTEXT template](https://github.com/XinBuilds/docstate-workspace/blob/main/docs/context-template.md)
 
 ## Examples
