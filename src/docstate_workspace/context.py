@@ -60,6 +60,7 @@ SCRIPT_VERBS = {
     "install": ("release", "安装 / Install"),
     "publish": ("release", "发布 / Publish"),
     "serve": ("operate", "服务 / Serve"),
+    "server": ("operate", "服务 / Serve"),
     "start": ("operate", "启动 / Start"),
     "run": ("operate", "运行 / Run"),
     "watch": ("review", "观察 / Watch"),
@@ -74,6 +75,7 @@ SCRIPT_VERBS = {
     "repair": ("build", "修复 / Repair"),
     "merge": ("build", "合并 / Merge"),
     "apply": ("operate", "应用 / Apply"),
+    "record": ("operate", "录制 / Record"),
 }
 
 BUILD_GROUP_VERBS = {"build", "generate", "render", "extract", "split", "repair", "merge", "seed"}
@@ -250,6 +252,12 @@ def _undocumented_external_scripts(roots: list[Path], text: str) -> list[str]:
     found: list[str] = []
     for ext in roots:
         for rel in _script_paths(ext, ""):
+            if rel.startswith("tests/") or "/tests/" in rel:
+                continue
+            if rel.startswith("lib/") or "/lib/" in rel:
+                continue
+            if _script_verb(rel) is None:
+                continue
             name = Path(rel).name
             if rel in text or name in text:
                 continue

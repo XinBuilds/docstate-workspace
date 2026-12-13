@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.5 — 2026-12-13
+
+- `audit` skips Markdown table headers/separators when reading the current step.
+- A current step read from a table row adds the `CURRENT_STEP_TABLE` warning; a header-only table yields `NO_CURRENT_STEP`.
+- Add `server` as a serve verb, so `src/server.mjs` becomes a Serve stage.
+- Tests: 37.
+
 ## v0.4.4 — 2026-12-13
 
 - Add `extract`, `split`, `repair`, `merge`, `apply` verbs.

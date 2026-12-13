@@ -502,13 +502,13 @@ class WorkspaceTest(unittest.TestCase):
             root = Path(tmp) / "vault-project"
             root.mkdir()
             (root / "README.md").write_text(
-                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n脚本：`mentioned.py`\n",
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n脚本：`mentioned_refresh.py`\n",
                 encoding="utf-8",
             )
             ext = Path(tmp) / "external"
             (ext / "scripts").mkdir(parents=True)
-            (ext / "scripts/mentioned.py").write_text("# mentioned\n", encoding="utf-8")
-            (ext / "scripts/hidden.py").write_text("# hidden\n", encoding="utf-8")
+            (ext / "scripts/mentioned_refresh.py").write_text("# mentioned\n", encoding="utf-8")
+            (ext / "scripts/hidden_refresh.py").write_text("# hidden\n", encoding="utf-8")
             buf = io.StringIO()
             with redirect_stdout(buf):
                 self.assertEqual(
@@ -517,10 +517,10 @@ class WorkspaceTest(unittest.TestCase):
                 )
             payload = json.loads(buf.getvalue())
             self.assertTrue(
-                any(item.endswith("scripts/hidden.py") for item in payload["undocumented_external_scripts"])
+                any(item.endswith("scripts/hidden_refresh.py") for item in payload["undocumented_external_scripts"])
             )
             self.assertFalse(
-                any(item.endswith("scripts/mentioned.py") for item in payload["undocumented_external_scripts"])
+                any(item.endswith("scripts/mentioned_refresh.py") for item in payload["undocumented_external_scripts"])
             )
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(
@@ -531,7 +531,7 @@ class WorkspaceTest(unittest.TestCase):
                 self.assertEqual(main(["context", str(root), "--write", "--external", str(ext)]), 0)
             content = (root / "CONTEXT.md").read_text(encoding="utf-8")
             self.assertIn("未登记的外部脚本", content)
-            self.assertIn("hidden.py", content)
+            self.assertIn("hidden_refresh.py", content)
 
     def test_context_auto_detects_external_root(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -544,14 +544,50 @@ class WorkspaceTest(unittest.TestCase):
             )
             ext = base / "lui-vault-external/projects/demo"
             (ext / "scripts").mkdir(parents=True)
-            (ext / "scripts/hidden.py").write_text("# hidden\n", encoding="utf-8")
+            (ext / "scripts/hidden_refresh.py").write_text("# hidden\n", encoding="utf-8")
             buf = io.StringIO()
             with redirect_stdout(buf):
                 self.assertEqual(main(["context", str(root), "--suggest", "--json"]), 0)
             payload = json.loads(buf.getvalue())
             self.assertTrue(
-                any(item.endswith("scripts/hidden.py") for item in payload["undocumented_external_scripts"])
+                any(item.endswith("scripts/hidden_refresh.py") for item in payload["undocumented_external_scripts"])
             )
+
+    def test_current_step_skips_table_header(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前状态\n\n| 项 | 状态 |\n|---|---|\n| 设计 | 完成 |\n\n## 下一步\n\n- 做 M5\n",
+                encoding="utf-8",
+            )
+            report = audit(root)
+            self.assertNotIn("项 | 状态", report.where or "")
+            self.assertIn("设计", report.where or "")
+            self.assertIn("CURRENT_STEP_TABLE", [gap.code for gap in report.gaps])
+
+    def test_current_step_table_only_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前状态\n\n| 项 | 状态 |\n|---|---|\n\n## 下一步\n\n- 做 M5\n",
+                encoding="utf-8",
+            )
+            report = audit(root)
+            self.assertIsNone(report.where)
+            self.assertIn("NO_CURRENT_STEP", [gap.code for gap in report.gaps])
+
+    def test_context_server_script(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# Demo\n\n## 当前步骤\n\n- 步骤：S1\n", encoding="utf-8")
+            (root / "src").mkdir()
+            (root / "src/server.mjs").write_text("// server\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", tmp, "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            names = [stage["name"] for stage in payload["stages"]]
+            self.assertIn("服务 / Serve", names)
 
     def test_audit_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

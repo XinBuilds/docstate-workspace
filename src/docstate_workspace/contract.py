@@ -22,6 +22,7 @@ CONTROL_NAMES = ("README.md", "CONTEXT.md")
 VERDICT = re.compile(r"^(pass|fail\b.*)$", re.IGNORECASE)
 LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:?\d{2})?)?")
+TABLE_SEPARATOR = re.compile(r"^\|?[\s:-]+\|")
 
 
 @dataclass
@@ -116,11 +117,19 @@ def section(text: str, *names: str) -> str:
 
 
 def first_value(block: str) -> str | None:
-    for line in block.splitlines():
-        value = line.strip()
-        if not value or value.startswith("<!--") or value.startswith(">"):
+    lines = [line.strip() for line in block.splitlines()]
+    for index, line in enumerate(lines):
+        if not line or line.startswith("<!--") or line.startswith(">"):
             continue
-        value = re.sub(r"^[-*]\s+", "", value)
+        if TABLE_SEPARATOR.match(line):
+            continue
+        if line.startswith("|"):
+            following = index + 1
+            while following < len(lines) and not lines[following]:
+                following += 1
+            if following < len(lines) and TABLE_SEPARATOR.match(lines[following]):
+                continue
+        value = re.sub(r"^[-*]\s+", "", line)
         value = re.sub(r"^\*\*(.+?)\*\*[：:]\s*", r"\1: ", value)
         return value
     return None
@@ -214,6 +223,15 @@ def audit(root: Path, *, include_check: bool = True) -> Report:
     )
     if where:
         report.where = where
+        if where.startswith("|"):
+            report.gaps.append(
+                Gap(
+                    "CURRENT_STEP_TABLE",
+                    "Current step came from a table row; add a one-line step for a memoryless read.",
+                    severity="warning",
+                    question="where",
+                )
+            )
         if len(where) > 300:
             report.gaps.append(
                 Gap(
