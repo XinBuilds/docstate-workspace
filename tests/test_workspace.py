@@ -497,6 +497,62 @@ class WorkspaceTest(unittest.TestCase):
             names = [stage["name"] for stage in payload["stages"]]
             self.assertNotIn("运行与恢复", names)
 
+    def test_context_reports_undocumented_external_script(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault-project"
+            root.mkdir()
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n脚本：`mentioned.py`\n",
+                encoding="utf-8",
+            )
+            ext = Path(tmp) / "external"
+            (ext / "scripts").mkdir(parents=True)
+            (ext / "scripts/mentioned.py").write_text("# mentioned\n", encoding="utf-8")
+            (ext / "scripts/hidden.py").write_text("# hidden\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(
+                    main(["context", str(root), "--suggest", "--json", "--external", str(ext)]),
+                    0,
+                )
+            payload = json.loads(buf.getvalue())
+            self.assertTrue(
+                any(item.endswith("scripts/hidden.py") for item in payload["undocumented_external_scripts"])
+            )
+            self.assertFalse(
+                any(item.endswith("scripts/mentioned.py") for item in payload["undocumented_external_scripts"])
+            )
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    main(["context", str(root), "--suggest", "--external", str(ext), "--strict"]),
+                    1,
+                )
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["context", str(root), "--write", "--external", str(ext)]), 0)
+            content = (root / "CONTEXT.md").read_text(encoding="utf-8")
+            self.assertIn("未登记的外部脚本", content)
+            self.assertIn("hidden.py", content)
+
+    def test_context_auto_detects_external_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "vault/40-outputs/projects/demo"
+            root.mkdir(parents=True)
+            (root / "README.md").write_text(
+                "# Demo\n\n## 当前步骤\n\n- 步骤：S1\n\n工程区：`lui-vault-external/projects/demo/`\n",
+                encoding="utf-8",
+            )
+            ext = base / "lui-vault-external/projects/demo"
+            (ext / "scripts").mkdir(parents=True)
+            (ext / "scripts/hidden.py").write_text("# hidden\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["context", str(root), "--suggest", "--json"]), 0)
+            payload = json.loads(buf.getvalue())
+            self.assertTrue(
+                any(item.endswith("scripts/hidden.py") for item in payload["undocumented_external_scripts"])
+            )
+
     def test_audit_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with redirect_stdout(io.StringIO()):

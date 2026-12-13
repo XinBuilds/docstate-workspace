@@ -53,6 +53,8 @@ def _parser() -> argparse.ArgumentParser:
     context.add_argument("--force", action="store_true")
     context.add_argument("--dry-run", action="store_true")
     context.add_argument("--lang", choices=("en", "zh"))
+    context.add_argument("--external", action="append", help="external project root to check")
+    context.add_argument("--strict", action="store_true", help="exit 1 when undocumented external scripts exist")
 
     return parser
 
@@ -89,14 +91,22 @@ def main(argv: list[str] | None = None) -> int:
             print("error: --dry-run requires --write", file=sys.stderr)
             return 2
         if args.suggest:
-            suggestion = suggest_context(Path(args.path))
+            suggestion = suggest_context(
+                Path(args.path),
+                external_roots=[Path(path) for path in (args.external or [])],
+            )
             if args.json:
                 print(json.dumps(suggestion.to_dict(), ensure_ascii=False, indent=2))
             else:
                 print(render_suggestion(suggestion))
-            return 0
+            return 1 if args.strict and suggestion.undocumented_external_scripts else 0
         code, target, content = write_context(
-            Path(args.path), force=args.force, dry_run=args.dry_run, lang=args.lang
+            Path(args.path),
+            force=args.force,
+            dry_run=args.dry_run,
+            lang=args.lang,
+            external_roots=[Path(path) for path in (args.external or [])],
+            strict=args.strict,
         )
         if args.json:
             print(

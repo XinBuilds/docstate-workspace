@@ -6,7 +6,8 @@
 - Group build-preparation scripts (`build`, `generate`, `extract`, `repair`, `split`, `merge`, `seed`) into one Build stage.
 - Add `恢复` to heading stopwords.
 - `pytest` is added only when `tests/` or a pytest config exists; standalone `scripts/test_*.py` no longer adds it.
-- Tests: 32.
+- `context` detects external project roots from README paths or `--external`; scripts not mentioned in README are listed as undocumented. `--strict` exits 1; `--write` includes the section.
+- Tests: 34.
 
 ## v0.4.3 — 2026-12-13
 

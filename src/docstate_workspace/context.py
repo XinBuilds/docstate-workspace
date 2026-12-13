@@ -124,6 +124,8 @@ class Suggestion:
     checks: list[str]
     open_questions: list[str]
     scanned: list[str]
+    external_roots: list[str] = field(default_factory=list)
+    undocumented_external_scripts: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -134,6 +136,8 @@ class Suggestion:
             "checks": self.checks,
             "open_questions": self.open_questions,
             "scanned": self.scanned,
+            "external_roots": self.external_roots,
+            "undocumented_external_scripts": self.undocumented_external_scripts,
         }
 
 
@@ -219,6 +223,38 @@ def _script_paths(root: Path, text: str) -> list[str]:
         if item not in out:
             out.append(item)
     return out
+
+
+def _external_roots(root: Path, text: str) -> list[Path]:
+    raw: set[str] = set()
+    patterns = (
+        r"(?<![\w/])((?:[\w.-]+/)*projects/[\w.-]+)",
+        r"(?<![\w/])((?:[\w.-]+/)*lui-vault-external/projects/[\w.-]+)",
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, text):
+            raw.add(match.group(1))
+    roots: list[Path] = []
+    for item in raw:
+        if "://" in item or item.startswith("/"):
+            continue
+        for base in [root] + list(root.parents)[:6]:
+            path = (base / item).resolve()
+            if path.is_dir() and path != root and path not in roots:
+                roots.append(path)
+                break
+    return roots
+
+
+def _undocumented_external_scripts(roots: list[Path], text: str) -> list[str]:
+    found: list[str] = []
+    for ext in roots:
+        for rel in _script_paths(ext, ""):
+            name = Path(rel).name
+            if rel in text or name in text:
+                continue
+            found.append(f"{ext.name}/{rel}")
+    return sorted(set(found))[:12]
 
 
 def _script_verb(path: str) -> str | None:
@@ -354,7 +390,7 @@ def _current_step(text: str) -> str | None:
     return None
 
 
-def suggest_context(root: Path) -> Suggestion:
+def suggest_context(root: Path, *, external_roots: list[Path] | None = None) -> Suggestion:
     root = root.resolve()
     control = find_control(root)
     if control is None:
@@ -443,7 +479,22 @@ def suggest_context(root: Path) -> Suggestion:
             stage.outputs.extend(_exists(root, "dist", "build") or [])
 
     current = _current_step(text)
+    roots: list[Path] = []
+    for candidate in external_roots or []:
+        path = Path(candidate).resolve()
+        if path.is_dir() and path not in roots:
+            roots.append(path)
+    if not roots:
+        roots = _external_roots(root, text)
+    undocumented = _undocumented_external_scripts(roots, text)
+
     open_questions: list[str] = []
+    if external_roots and not roots:
+        open_questions.append("--external 指定的目录不存在；检查路径。")
+    if undocumented:
+        open_questions.append(
+            f"外部工程区有 {len(undocumented)} 个脚本未在 README 提到；确认归属或补 README。"
+        )
     if current is None:
         table = re.search(r"\|\s*project_stage\s*\|\s*`?([^|`\n]+)`?\s*\|", text)
         if table:
@@ -485,6 +536,8 @@ def suggest_context(root: Path) -> Suggestion:
         stages=sorted(stages.values(), key=lambda stage: (STAGE_ORDER.get(stage.kind, 99), stage.name)),
         checks=checks,
         open_questions=open_questions[:6],
+        external_roots=[str(path) for path in roots],
+        undocumented_external_scripts=undocumented,
         scanned=[control.name] + sorted(
             name for name in ("research", "design", "development", "validation", "checks", "tests", "scripts", "schema", "dist", "deploy") if (root / name).exists()
         ),
@@ -509,6 +562,12 @@ def render_suggestion(suggestion: Suggestion) -> str:
         lines.append(f"    sources: {', '.join(stage.sources) or 'TODO'}")
     lines.extend(["", "check candidates:"])
     lines.extend([f"  - {item}" for item in suggestion.checks] or ["  (none)"])
+    if suggestion.external_roots:
+        lines.extend(["", "external roots:"])
+        lines.extend([f"  - {item}" for item in suggestion.external_roots])
+    if suggestion.undocumented_external_scripts:
+        lines.extend(["", "undocumented external scripts:"])
+        lines.extend([f"  - {item}" for item in suggestion.undocumented_external_scripts])
     lines.extend(["", "open questions:"])
     lines.extend([f"  - {item}" for item in suggestion.open_questions] or ["  (none)"])
     return "\n".join(lines)
@@ -571,6 +630,15 @@ def render_skeleton(suggestion: Suggestion, lang: str | None = None) -> str:
             lines.append(f"- Check: TODO{check_hint}")
             lines.append(f"- Sources: {sources}")
         lines.append("")
+    if suggestion.undocumented_external_scripts:
+        lines.append("## 未登记的外部脚本" if zh else "## Undocumented external scripts")
+        lines.append("")
+        for script in suggestion.undocumented_external_scripts:
+            if zh:
+                lines.append(f"- `{script}`：README 没提；确认属于哪个阶段，或补进 README。")
+            else:
+                lines.append(f"- `{script}`: not mentioned in README; confirm the stage or document it.")
+        lines.append("")
     lines.append("## 说明" if zh else "## Notes")
     lines.append("")
     if zh:
@@ -600,17 +668,26 @@ def render_skeleton(suggestion: Suggestion, lang: str | None = None) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def write_context(root: Path, *, force: bool = False, dry_run: bool = False, lang: str | None = None) -> tuple[int, str, str]:
+def write_context(
+    root: Path,
+    *,
+    force: bool = False,
+    dry_run: bool = False,
+    lang: str | None = None,
+    external_roots: list[Path] | None = None,
+    strict: bool = False,
+) -> tuple[int, str, str]:
     """Return (exit_code, path, content_or_message)."""
     root = root.resolve()
-    suggestion = suggest_context(root)
+    suggestion = suggest_context(root, external_roots=external_roots)
     if suggestion.control_page is None:
         return 2, str(root / "CONTEXT.md"), "no control page (README.md or CONTEXT.md); cannot draft CONTEXT.md"
     target = root / "CONTEXT.md"
     if target.exists() and not force:
         return 1, str(target), "CONTEXT.md already exists; use --force to overwrite"
     content = render_skeleton(suggestion, lang=lang)
+    code = 1 if strict and suggestion.undocumented_external_scripts else 0
     if dry_run:
-        return 0, str(target), content
+        return code, str(target), content
     target.write_text(content, encoding="utf-8")
-    return 0, str(target), content
+    return code, str(target), content

@@ -72,6 +72,8 @@ It does not rewrite prose, shorten the current step, choose the next action, or 
 
 It does not call an LLM. The agent reads the suggestion and the cited files, fills the TODO fields, and runs `dsw audit` and `dsw walktest`.
 
+With `--external <path>` (or an external root mentioned in the README), scripts in the external project that the README does not mention are listed as **undocumented external scripts**. `--strict` exits 1 when any exist; `--write` adds an "undocumented external scripts" section to the skeleton.
+
 ## What it does not do
 
 - It does not require numbered `stages/` directories.
